@@ -10,6 +10,7 @@ import { documentScorsaire, nomDeFichier } from './oreille-export.js';
 import { noter, etatsActuels } from './suivi-local.js';
 import { choisir, apresReponse, nouvelleSeance } from './suivi-tirage.js';
 import { elIntervalle, elGamme, elPhrase, libelle as libelleEl } from './suivi-elements.js';
+import * as MD from './oreille-milieu.js';
 import { SOUNDS_URL } from '../music/player.js';
 
 const MIDI_MIN = 36, MIDI_MAX = 96; // Do2 → Do7
@@ -27,6 +28,7 @@ const HTML = `
     <button class="tab-btn active" data-tab="interval" role="tab">Intervalle</button>
     <button class="tab-btn" data-tab="phrase" role="tab">Gamme / Arpège</button>
     <button class="tab-btn" data-tab="works" role="tab">Phrase</button>
+    <button class="tab-btn" data-tab="middle" role="tab">Note du milieu</button>
   </div>
 
   <div class="tab-panel active" id="panelInterval">
@@ -103,6 +105,33 @@ const HTML = `
       <div class="keyboard-container" id="keyboardWorksIdent"></div>
     </div>
   </div>
+  <div class="tab-panel" id="panelMiddle">
+    <div class="subtabs2" id="middleSubtabs"><button class="subtab2-btn active" data-sub="ecoute">Écoute</button><button class="subtab2-btn" data-sub="ident">Identification</button></div>
+    <div class="subpanel active" id="middleEcoutePanel">
+      <div class="panel"><div class="panel-label">Sens du cadre</div>
+        <div class="mode-group" id="mdEcSens" role="group" aria-label="Sens du cadre" style="margin-top:8px;">
+          <button class="mode-btn active" data-sens="montant" aria-pressed="true"><span>↑</span> Montant : Sol au-dessus</button><button class="mode-btn" data-sens="descendant" aria-pressed="false"><span>↓</span> Descendant : Sol en dessous</button></div>
+        <p style="margin:8px 0 0;font-size:.8rem;color:var(--muted)">Les deux notes extrêmes ne changent pas : Do et Sol. Seule la note du milieu varie.</p></div>
+      <div class="panel"><div class="panel-label">Note du milieu à explorer</div><div class="inline-picker-row" id="mdEcChoix"></div></div>
+      <div class="panel"><div class="phrase-title" id="mdEcTitle"></div>
+        <div class="score-host" id="mdEcStaffWrap"></div><button class="abc-play-btn" id="mdEcPlay" type="button">▶ Écouter</button>
+        <div class="keyboard-container" id="keyboardMilieu" style="margin-top:8px;"></div></div>
+    </div>
+    <div class="subpanel" id="middleIdentPanel">
+      <div class="panel"><div class="panel-header"><div class="panel-label">Sens du cadre</div>
+        <button class="hamburger-btn" id="mdHamburger" title="Paramètres" aria-label="Ouvrir les paramètres de la note du milieu"><span></span><span></span><span></span></button></div>
+        <div class="mode-group" id="mdSens" role="group" aria-label="Sens du cadre">
+          <button class="mode-btn active" data-sens="montant" aria-pressed="true"><span>↑</span> Montant</button><button class="mode-btn" data-sens="descendant" aria-pressed="false"><span>↓</span> Descendant</button>
+          <button class="reset-inline-btn" id="mdReset">↺ Score</button></div>
+        <div class="panel-label" style="margin-top:12px">Première note</div>
+        <div class="mode-group" id="mdDepart" role="group" aria-label="Première note du cadre" style="margin-top:8px;">
+          <button class="mode-btn active" data-depart="do" aria-pressed="true">Départ toujours sur Do</button><button class="mode-btn" data-depart="hasard" aria-pressed="false">Départ au hasard</button></div></div>
+      <div class="panel play-wrap play-panel"><button class="play-btn" id="mdPlayBtn" aria-label="Écouter les trois notes"><span class="note-icon">♪</span></button><div class="play-label">Écouter</div>
+        <div class="score-area"><span>Correct :</span><span class="score-val" id="mdScoreVal">0 / 0</span><span class="score-pct" id="mdScorePct"></span></div><div class="feedback" id="mdFeedback" role="status"></div></div>
+      <div class="panel" style="padding:20px 16px;"><div class="panel-label">Quelle est la note du milieu ?</div><div class="answers-grid" id="mdAnswers"></div></div>
+      <div class="keyboard-container" id="keyboardMilieuIdent"></div>
+    </div>
+  </div>
 </div>
 
 <div class="drawer-overlay" id="nameSheetOverlay"><div class="drawer" id="nameSheet" role="dialog" aria-label="Nom de la phrase">
@@ -129,6 +158,15 @@ const HTML = `
   <div class="drawer-body"><div class="setting-block"><div class="drawer-section-title">Nombre de choix proposés</div><label for="wkChoiceRange">Choix : <strong id="wkChoiceVal">8</strong></label>
     <input type="range" id="wkChoiceRange" min="4" max="16" step="2" value="8" class="gap-slider"></div>
     <div class="setting-block"><div class="drawer-section-title">Répertoire interrogé</div><div class="tabs" id="wkFilterTabs" style="border-bottom:none; flex-wrap:wrap;"></div></div></div></div></div>
+<div class="drawer-overlay" id="mdDrawerOverlay"><div class="drawer" id="mdDrawer" role="dialog" aria-label="Paramètres de la note du milieu">
+  <div class="drawer-handle"></div><div class="drawer-head"><h2>Note du milieu</h2><button class="drawer-close" data-close aria-label="Fermer">✕</button></div>
+  <div class="drawer-body"><div class="select-all-row"><button class="mini-btn" id="mdTout">Tout sélectionner</button><button class="mini-btn" id="mdRien">Tout désélectionner</button></div>
+    <div class="setting-block"><div class="drawer-section-title">Notes du milieu qui peuvent tomber</div><div class="inline-picker-row" id="mdActifs"></div>
+      <p style="margin:8px 0 0;font-size:.78rem;color:var(--muted)">En descendant, la quarte est déjà la dernière note : elle ne peut pas être la note du milieu. Le triton est réservé aux élèves avancés.</p></div>
+    <div class="setting-block"><div class="drawer-section-title">Aide</div><button class="mini-btn" id="mdNomsBtn" type="button" aria-pressed="false">Afficher le nom des notes sur les réponses</button></div>
+    <div class="setting-block"><div class="drawer-section-title">Vitesse de lecture</div><label for="phraseSpeedRangeE">Vitesse : <strong id="phraseSpeedValE">0 %</strong></label>
+      <input type="range" id="phraseSpeedRangeE" min="-50" max="50" step="5" value="0" class="gap-slider speed-slider"></div>
+  </div></div></div>
 <div class="drawer-overlay" id="drawerOverlay"><div class="drawer" id="drawer" role="dialog" aria-label="Paramètres des intervalles">
   <div class="drawer-handle"></div><div class="drawer-head"><h2>Paramètres</h2><button class="drawer-close" data-close aria-label="Fermer">✕</button></div>
   <div class="drawer-body"><div class="select-all-row"><button class="mini-btn" id="selectAllBtn">Tout sélectionner</button><button class="mini-btn" id="selectNoneBtn">Tout désélectionner</button></div>
@@ -268,7 +306,8 @@ export function renderOreille($view) {
   /* ---------- briques d'interface ---------- */
   const sheet = (ovId, shId) => { const ov = $(ovId), sh = $(shId); return { ov, open() { ov.classList.add('open'); sh.classList.add('open'); ov.querySelector('[data-close]')?.focus(); }, close() { ov.classList.remove('open'); sh.classList.remove('open'); } }; };
   const sDrawer = sheet('drawerOverlay', 'drawer'), sPhrase = sheet('phraseSheetOverlay', 'phraseSheet'), sPhraseSet = sheet('phraseSettingsOverlay', 'phraseSettingsSheet'), sWorks = sheet('worksSheetOverlay', 'worksSheet'), sWk = sheet('wkIdentSettingsOverlay', 'wkIdentSettingsSheet'), sName = sheet('nameSheetOverlay', 'nameSheet');
-  const sheets = [sDrawer, sPhrase, sPhraseSet, sWorks, sWk, sName];
+  const sMd = sheet('mdDrawerOverlay', 'mdDrawer');
+  const sheets = [sDrawer, sPhrase, sPhraseSet, sWorks, sWk, sName, sMd];
   sheets.forEach((s) => { s.ov.addEventListener('click', (e) => { if (e.target === s.ov || e.target.closest('[data-close]')) s.close(); }); });
   const onKey = (e) => { if (e.key === 'Escape') sheets.forEach((s) => s.close()); };
   document.addEventListener('keydown', onKey); disposers.push(() => document.removeEventListener('keydown', onKey));
@@ -288,7 +327,7 @@ export function renderOreille($view) {
 
   // onglets
   root.querySelectorAll('#tabs .tab-btn').forEach((btn) => btn.addEventListener('click', () => {
-    const map = { interval: 'panelInterval', phrase: 'panelPhrase', works: 'panelWorks' };
+    const map = { interval: 'panelInterval', phrase: 'panelPhrase', works: 'panelWorks', middle: 'panelMiddle' };
     root.querySelectorAll('#tabs .tab-btn').forEach((b) => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
     root.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
     btn.classList.add('active'); btn.setAttribute('aria-selected', 'true'); $(map[btn.dataset.tab]).classList.add('active');
@@ -301,6 +340,7 @@ export function renderOreille($view) {
   subtabs('intervalSubtabs', { ecoute: 'intervalEcoutePanel', ident: 'intervalIdentPanel' });
   subtabs('gaSubtabs', { ecoute: 'gaEcoutePanel', ident: 'gaIdentPanel' });
   subtabs('worksSubtabs', { ecoute: 'worksEcoutePanel', ident: 'worksIdentPanel' });
+  subtabs('middleSubtabs', { ecoute: 'middleEcoutePanel', ident: 'middleIdentPanel' });
 
   const fillSelect = (sel, v) => { sel.innerHTML = ''; for (let m = MIDI_MIN; m <= MIDI_MAX; m++) { const o = document.createElement('option'); o.value = m; o.textContent = midiLabel(m); sel.append(o); } sel.value = v; };
   const bindScore = (ids) => { const st = { ok: 0, total: 0 }; return { st, update() { $(ids.val).textContent = `${st.ok} / ${st.total}`; $(ids.pct).textContent = st.total ? `${Math.round(st.ok / st.total * 100)} %` : ''; }, reset() { st.ok = st.total = 0; this.update(); } }; };
@@ -442,9 +482,9 @@ export function renderOreille($view) {
   $('phraseNoteMin').onchange = () => { if (Number($('phraseNoteMin').value) >= Number($('phraseNoteMax').value)) $('phraseNoteMax').value = Math.min(Number($('phraseNoteMin').value) + 12, MIDI_MAX); phraseRangeMin = Number($('phraseNoteMin').value); phraseRangeMax = Number($('phraseNoteMax').value); gaAmp(); };
   $('phraseNoteMax').onchange = () => { if (Number($('phraseNoteMax').value) <= Number($('phraseNoteMin').value)) $('phraseNoteMin').value = Math.max(Number($('phraseNoteMax').value) - 12, MIDI_MIN); phraseRangeMin = Number($('phraseNoteMin').value); phraseRangeMax = Number($('phraseNoteMax').value); gaAmp(); };
   // les trois curseurs de vitesse (gamme, phrase, réglages) restent synchronisés
-  const speedSliders = [['phraseSpeedRangeA', 'phraseSpeedValA'], ['phraseSpeedRangeB', 'phraseSpeedValB'], ['phraseSpeedRangeC', 'phraseSpeedValC'], ['phraseSpeedRangeD', 'phraseSpeedValD']];
+  const speedSliders = [['phraseSpeedRangeA', 'phraseSpeedValA'], ['phraseSpeedRangeB', 'phraseSpeedValB'], ['phraseSpeedRangeC', 'phraseSpeedValC'], ['phraseSpeedRangeD', 'phraseSpeedValD'], ['phraseSpeedRangeE', 'phraseSpeedValE']];
   const setSpeed = (v) => { speedPct = v; speedSliders.forEach(([r, l]) => { $(r).value = v; $(l).textContent = `${v > 0 ? '+' : ''}${v} %`; const p = ((v + 50) / 100 * 100).toFixed(1); $(r).style.background = `linear-gradient(to right, var(--gold) 0%, var(--gold) ${p}%, var(--border) ${p}%, var(--border) 100%)`; }); };
-  speedSliders.forEach(([r]) => $(r).addEventListener('input', (e) => { setSpeed(parseInt(e.target.value, 10)); if (ecDesc) ecDraw(); })); setSpeed(0);   // la partition d'écoute des intervalles est recalculée à la nouvelle vitesse
+  speedSliders.forEach(([r]) => $(r).addEventListener('input', (e) => { setSpeed(parseInt(e.target.value, 10)); if (ecDesc) ecDraw(); if (mdEcDesc) mdEcDraw(); })); setSpeed(0);   // la partition d'écoute des intervalles est recalculée à la nouvelle vitesse
 
   /* ======================= GAMMES — IDENTIFICATION ======================= */
   let gaActive = new Set(['maj', 'min']), gaCur = null, gaAnswered = false;
@@ -611,11 +651,102 @@ export function renderOreille($view) {
   $('wkIdentSettingsBtn').onclick = () => { wkFilterTabs(); sWk.open(); };
   slider($('wkChoiceRange'), $('wkChoiceVal'), (v) => String(v), 4, 16, (v) => { wkChoices = v; });
 
+
+  /* ======================= NOTE DU MILIEU ======================= */
+  // Deux notes « cadre » (Do et Sol : Sol une quinte au-dessus ou une quarte en dessous) et une note du milieu à reconnaître ; voir oreille-milieu.js.
+  const mdNoteSec = () => noteGap / (1 + speedPct / 100);
+  const mdDescDe = (names, sens, width) => T.sequenceDesc(names, { mode: sens, noteSec: mdNoteSec(), long: true, width });
+  const ecrireNoms = (names) => names.map(MD.nomFr).join(' – ');
+  /* --- écoute --- */
+  let mdEcSens = 'montant', mdEcCode = 'M3', mdEcDesc = null;
+  const kbMdEc = piano($('keyboardMilieu'), (off) => mdEcDesc && speak({ ...mdEcDesc, transpose: off }, { host: $('mdEcStaffWrap') }));
+  function mdEcDraw() {
+    if (!MD.possibles(mdEcSens).some((m) => m.code === mdEcCode)) mdEcCode = 'M3';
+    const m = MD.milieu(mdEcCode), noms = MD.notesDuCadre(MD.DEPART_FIXE, mdEcSens, m);
+    $('mdEcTitle').textContent = `${ecrireNoms(noms)} · ${m.nom}`;
+    mdEcDesc = mdDescDe(noms, mdEcSens, hostWidth($('mdEcStaffWrap')));
+    draw($('mdEcStaffWrap'), mdEcDesc, mdEcDesc.width); kbMdEc.setPhrase(MD.DEPART_FIXE);
+  }
+  function mdEcChoix() {
+    const c = $('mdEcChoix'); c.innerHTML = '';
+    MD.possibles(mdEcSens).forEach((m) => { const b = document.createElement('button'); b.className = 'family-btn' + (m.code === mdEcCode ? ' active' : ''); b.type = 'button'; b.textContent = m.nom; b.setAttribute('aria-pressed', String(m.code === mdEcCode)); b.onclick = () => { mdEcCode = m.code; mdEcChoix(); mdEcDraw(); }; c.append(b); });
+  }
+  $('mdEcSens').addEventListener('click', (e) => { const b = e.target.closest('.mode-btn'); if (!b) return; mdEcSens = b.dataset.sens; $('mdEcSens').querySelectorAll('.mode-btn').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); mdEcChoix(); mdEcDraw(); });
+  $('mdEcPlay').onclick = () => { mdEcDraw(); pulse($('mdEcPlay')); speak(mdEcDesc, { button: $('mdEcPlay'), host: $('mdEcStaffWrap') }); };
+  redraws.push(() => { if ($('middleEcoutePanel').classList.contains('active') && $('panelMiddle').classList.contains('active')) mdEcDraw(); });
+
+  /* --- identification --- */
+  const mdActifs = new Set(MD.ACTIFS_DEFAUT), mdSens = new Set(['montant']);
+  let mdDepart = 'do', mdNoms = false, mdCur = null, mdAnswered = false;
+  const mdScore = bindScore({ val: 'mdScoreVal', pct: 'mdScorePct' }), mdFb = feedbackFor('mdFeedback');
+  const kbMdId = piano($('keyboardMilieuIdent'), () => {});
+  function mdBuildAnswers() {
+    const g = $('mdAnswers'); g.innerHTML = '';
+    MD.MILIEUX.forEach((m) => { const b = document.createElement('button'); b.className = 'ans-btn'; b.dataset.code = m.code; b.type = 'button'; b.innerHTML = `${m.nom}<span class="semitones"></span>`; b.onclick = () => mdAnswer(m.code, b); g.append(b); });
+    mdSync();
+  }
+  function mdSync() {
+    $('mdAnswers').querySelectorAll('.ans-btn').forEach((b) => {
+      const m = MD.milieu(b.dataset.code), possible = mdCur ? MD.possibles(mdCur.sens).some((x) => x.code === m.code) : true;
+      b.classList.toggle('inactive', !mdActifs.has(m.code) || !possible);
+      // aide facultative : le nom de la note que donnerait chaque réponse pour le cadre entendu (ne dit pas laquelle est la bonne)
+      b.querySelector('.semitones').textContent = mdNoms && mdCur && possible ? MD.nomFr(MD.notesDuCadre(mdCur.premiere, mdCur.sens, m)[1]) : '';
+    });
+  }
+  const mdDesc = () => mdDescDe(mdCur.names, mdCur.sens);
+  const mdPlay = () => { if (!mdCur) return; pulse($('mdPlayBtn')); speak(mdDesc()); };
+  function mdNew(auto) {
+    mdAnswered = false; mdFb.clear();
+    const pool = [...mdSens].flatMap((sens) => MD.possibles(sens).filter((m) => mdActifs.has(m.code)).map((m) => ({ sens, m })));
+    if (!pool.length) { mdFb.show('⚠ Aucune note du milieu possible avec ces réglages !', 'wrong'); mdCur = null; return; }
+    const { sens, m } = choisirQ(pool, (x) => MD.elMilieu(x.sens, x.m.code));
+    const premiere = MD.premiereNote(mdDepart), names = MD.notesDuCadre(premiere, sens, m);
+    mdCur = { sens, m, premiere, names };
+    $('mdAnswers').querySelectorAll('.ans-btn').forEach((b) => { b.classList.remove('wrong', 'correct'); b.disabled = false; });
+    mdSync(); kbMdId.setIdentMarker(premiere);
+    if (auto) later(mdPlay, 180);
+  }
+  function mdAnswer(code, btn) {
+    if (mdAnswered || !mdCur || btn.classList.contains('inactive')) return;
+    const juste = code === mdCur.m.code, el = MD.elMilieu(mdCur.sens, mdCur.m.code);
+    if (!mdCur.note) { mdCur.note = true; apresReponse(seanceQ, el, juste); compterSerie(el, juste); noter({ j: 'oreille-milieu', e: el, m: 'O', ok: juste, r: code, c: mdCur.sens }); }
+    mdScore.st.total++;
+    if (juste) {
+      mdAnswered = true; mdScore.st.ok++; mdScore.update(); btn.classList.add('correct');
+      $('mdAnswers').querySelectorAll('.ans-btn').forEach((b) => { if (b !== btn) b.disabled = true; });
+      mdFb.show(`✓ Bravo !  ${ecrireNoms(mdCur.names)} : ${mdCur.m.nom.toLowerCase()}`, 'correct'); mdFb.soon(() => { mdFb.clear(); suiteQ(() => mdNew(true), 'middleIdentPanel'); }, nextDelay * 1000);
+    } else { mdScore.update(); btn.classList.add('wrong'); btn.disabled = true; mdFb.show('✗ Essaie encore…', 'wrong'); mdFb.soon(() => { if (!mdAnswered) mdFb.clear(); }, 1200); }
+  }
+  $('mdPlayBtn').onclick = mdPlay; $('mdReset').onclick = () => { mdScore.reset(); mdNew(false); };
+  // sens : un ou deux (au moins un) ; première note : Do ou au hasard
+  $('mdSens').addEventListener('click', (e) => {
+    const b = e.target.closest('.mode-btn[data-sens]'); if (!b) return; const k = b.dataset.sens;
+    if (mdSens.has(k) && mdSens.size === 1) return;
+    if (mdSens.has(k)) mdSens.delete(k); else mdSens.add(k);
+    $('mdSens').querySelectorAll('.mode-btn[data-sens]').forEach((x) => { x.classList.toggle('active', mdSens.has(x.dataset.sens)); x.setAttribute('aria-pressed', String(mdSens.has(x.dataset.sens))); }); mdNew(false);
+  });
+  $('mdDepart').addEventListener('click', (e) => {
+    const b = e.target.closest('.mode-btn[data-depart]'); if (!b) return; mdDepart = b.dataset.depart;
+    $('mdDepart').querySelectorAll('.mode-btn').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); mdNew(false);
+  });
+  // tiroir de réglages
+  function mdActifsDessin() {
+    const c = $('mdActifs'); c.innerHTML = '';
+    MD.MILIEUX.forEach((m) => { const b = document.createElement('button'); b.className = 'quality-btn' + (mdActifs.has(m.code) ? ' active' : ''); b.type = 'button'; b.textContent = m.nom; b.setAttribute('aria-pressed', String(mdActifs.has(m.code)));
+      b.onclick = () => { if (mdActifs.has(m.code) && mdActifs.size === 1) return; if (mdActifs.has(m.code)) mdActifs.delete(m.code); else mdActifs.add(m.code); mdActifsDessin(); mdSync(); if (mdCur && !mdActifs.has(mdCur.m.code)) mdNew(false); }; c.append(b); });
+  }
+  $('mdHamburger').onclick = () => sMd.open();
+  $('mdTout').onclick = () => { MD.MILIEUX.forEach((m) => mdActifs.add(m.code)); mdActifsDessin(); mdSync(); };
+  $('mdRien').onclick = () => { mdActifs.clear(); mdActifs.add('M3'); mdActifsDessin(); mdSync(); if (mdCur && !mdActifs.has(mdCur.m.code)) mdNew(false); };
+  $('mdNomsBtn').onclick = () => { mdNoms = !mdNoms; $('mdNomsBtn').setAttribute('aria-pressed', String(mdNoms)); $('mdNomsBtn').classList.toggle('active', mdNoms); mdSync(); };
+
   /* ---------- démarrage ---------- */
-  montrerModeQ('intervalIdentPanel', () => ivNew(false)); montrerModeQ('gaIdentPanel', () => gaNew(false)); montrerModeQ('worksIdentPanel', () => wkNew(false)); majModeQ(); majSerieQ();
+  montrerModeQ('intervalIdentPanel', () => ivNew(false)); montrerModeQ('gaIdentPanel', () => gaNew(false)); montrerModeQ('worksIdentPanel', () => wkNew(false)); montrerModeQ('middleIdentPanel', () => mdNew(false)); majModeQ(); majSerieQ();
   ecPickers(); ecDraw(); drawFamilies(); drawQualities(); ivBuildAnswers(); ivAmp(); ivNew(false);
   gaPickers(); gaPool(); gaBuildAnswers(); gaNew(false); wkFilterTabs(); wkNew(false);
+  mdEcChoix(); mdActifsDessin(); mdBuildAnswers(); mdNew(false);   // la partition d'écoute se dessine à l'ouverture de l'onglet (redraws)
+  { const onglet = new URLSearchParams((location.hash.split('?')[1]) || '').get('onglet'); if (onglet === 'milieu') root.querySelector('#tabs .tab-btn[data-tab="middle"]').click(); }
   // les questions d'identification se relancent quand on ouvre l'onglet (pas de question « déjà jouée » en fond)
-  window.__oreille = { root, state: () => ({ ivCur, gaCur, wkCur, ecDesc, gaNames, curWork, activeModes: [...activeModes], speedPct, noteGap }) };
+  window.__oreille = { root, state: () => ({ ivCur, gaCur, wkCur, ecDesc, gaNames, curWork, activeModes: [...activeModes], speedPct, noteGap, mdCur, mdEcDesc, mdSens: [...mdSens], mdActifs: [...mdActifs], mdDepart }) };
   return () => { disposers.forEach((d) => d()); delete window.__oreille; $view.classList.remove('compact'); };
 }

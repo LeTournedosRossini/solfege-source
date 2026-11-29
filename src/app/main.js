@@ -140,7 +140,7 @@ route(/^#\/donnees$/, function donneesPage() {
   return () => { gone = true; };
 });
 
-route(/^#\/oreille$/, function oreille() {
+route(/^#\/oreille(?:\?.*)?$/, function oreille() {
   let cleanup = null, gone = false;
   import('./oreille.js').then((m) => { if (!gone) { cleanup = m.renderOreille($view); $view.insertAdjacentHTML('beforeend', liensLecons('oreille')); } }).catch(() => { $view.innerHTML = '<p>Le module d’oreille n’a pas pu être chargé. Vérifiez la connexion puis réessayez.</p>'; });
   return () => { gone = true; if (cleanup) cleanup(); };

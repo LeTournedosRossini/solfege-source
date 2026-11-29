@@ -15,7 +15,7 @@ export const titreActivite = (id) => (id === 'oreille' ? 'Jeu d’oreille' : tit
 
 /** Activité enregistrée par le suivi (champ « j » des événements) → { titre, route }. */
 const IDS_JEU = { ig: 'intervalles', ag: 'accords', dg: 'durees-silences', gg: 'degres', alg: 'alterations', gmg: 'gammes-mineures', mg: 'modes-grecs', tg: 'transposition', cg: 'cadences', arg: 'articulations', org: 'ornements', rg: 'signes-reprise', ntg: 'nuances-tempo', chg: 'chromatisme', fg: 'forme-musicale', sg: 'substitution-accords', bg: 'basse-chiffree', rythme: 'rythme', 'rythme-vue': 'rythme-vue', tonalites: 'tonalites', 'clef-sol': 'clef-sol', 'clef-fa': 'clef-fa' };
-const OREILLE = { 'oreille-intervalles': 'Oreille : intervalles', 'oreille-gammes': 'Oreille : gammes et arpèges', 'oreille-phrases': 'Oreille : phrases' };
+const OREILLE = { 'oreille-intervalles': 'Oreille : intervalles', 'oreille-gammes': 'Oreille : gammes et arpèges', 'oreille-phrases': 'Oreille : phrases', 'oreille-milieu': 'Oreille : note du milieu' };
 export function activite(j) {
   if (j.startsWith('quiz-')) return { titre: `Quiz : ${titreLecon(j.slice(5))}`, route: `#/cours/${j.slice(5)}` };
   if (OREILLE[j]) return { titre: OREILLE[j], route: '#/oreille' };
