@@ -31,6 +31,12 @@ await repondre(p); check('hors portail : progression sous la clé habituelle', !
 check('lien vers le code source en bas de page', await p.locator('.site-footer a[href="https://github.com/LeTournedosRossini/solfege-source"]').count() === 1);
 await ctx.close(); await outil('regler', { portail: true });
 
+// --- 1 bis) toute première ouverture directement sur « Mon profil », appareil non relié
+({ ctx, p } = await nouvelle());
+await p.goto(url + '#/profil');
+check('première ouverture sur « Mon profil » : le formulaire de code apparaît sans recharger', await p.waitForSelector('#f-relier', { timeout: 8000 }).then(() => true).catch(() => false) && (await bandeau(p)).includes('pas relié'));
+await ctx.close();
+
 // --- 2) ouverture depuis le portail avec #t=
 ({ ctx, p } = await nouvelle());
 const { ouverture } = await outil('ouvrir', { profil: 'camille' });
@@ -92,6 +98,17 @@ await p.goto(url + '#/profil'); await p.waitForSelector('#dec'); await p.click('
 check('déconnexion : confirmation demandée avant d\'effacer', await p.locator('#dec-oui').count() === 1 && !!(await ls(p, 'solfege-eleve:c55e81:solfege_suivi')));
 await p.click('#dec-oui'); await attendreTexte(p, '#bandeau-portail', 'pas relié');
 check('déconnecté : portail prévenu, données de Lina effacées', (await liaison(p)) === null && (await ls(p, 'solfege-eleve:c55e81:solfege_suivi')) === null && (await outil('etat')).journal.includes('POST deconnexion'));
+// --- 7 bis) confirmation ouverte pendant que « moi » répond ; jeton expiré ; réglages au changement de profil
+const o4 = await outil('ouvrir', { profil: 'camille' }); await p.goto(url + '#/'); await p.goto(`${url}?r=4#t=${o4.ouverture}`); await attendreTexte(p, '#bandeau-portail', 'Camille'); await repondre(p);
+await outil('regler', { lenteur: 1500 }); await p.goto(url + '#/profil'); await p.reload(); await p.waitForSelector('#dec'); await p.click('#dec'); await p.waitForTimeout(2300);
+check('la réponse tardive de « moi » n\'efface pas la confirmation de déconnexion', await p.locator('#dec-oui').count() === 1);
+await outil('regler', { lenteur: 0, expirer: 'camille', raz: true }); await p.goto(url + '#/'); await p.reload();
+check('« jeton expiré » : rien n\'est effacé, on propose de relier', await attendreTexte(p, '#bandeau-portail', 'relié de nouveau') && !!(await ls(p, 'solfege-eleve:a1f3c9:solfege_suivi')));
+const k2 = await outil('code', { profil: 'camille' }); await p.goto(url + '#/profil'); await p.waitForSelector('#f-relier'); await p.fill('#f-relier input', k2.code); await p.click('#f-relier button');
+check('relié de nouveau au même élève : progression retrouvée', await attendreTexte(p, '#bandeau-portail', 'Camille') && !!(await ls(p, 'solfege-eleve:a1f3c9:solfege_suivi')));
+await p.goto(url + '#/profil'); await p.waitForSelector('#f-changer'); await p.fill('#f-changer input', '5678'); await p.click('#f-changer button'); await attendreTexte(p, '#bandeau-portail', 'Noé');
+check('changement de profil : réglages conservés (thème sombre, texte 115 %)', (await liaison(p)).reglages?.theme === 'sombre' && (await p.evaluate(() => document.documentElement.style.fontSize)) === '115%');
+
 // --- 8) hors-ligne et cache
 const o3 = await outil('ouvrir', { profil: 'camille' }); await p.goto(url + '#/'); await p.goto(`${url}?r=2#t=${o3.ouverture}`); await attendreTexte(p, '#bandeau-portail', 'Camille');
 await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 10000 }).catch(() => {});

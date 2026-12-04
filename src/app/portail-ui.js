@@ -75,24 +75,34 @@ export function verrou() {
   document.body.append(dlg); dessiner(); dlg.showModal();
 }
 
+/** Ce qui se voit sur « Mon profil » et dans le bandeau (hors échéance). */
+const aspect = () => { const l = P.liaison(); return JSON.stringify([l?.eleve, l?.prenom, l?.aRelier, l?.codeRequis, l?.portail]); };
+/** Redessine « Mon profil » si elle est affichée, sans jamais effacer une confirmation ouverte ou un code en cours de saisie. */
+function redessinerProfil() {
+  if (!location.hash.startsWith('#/profil') || document.getElementById('dec-oui') || [...document.querySelectorAll('#view .form-code input')].some((i) => i.value)) return;
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
 /** Démarrage : détection du portail, liaison par « #t= », vérification de la liaison, verrou. `ouverture` : jeton lu dans l'adresse (déjà effacé). */
 export async function demarrer(ouverture) {
   if (!ouverture && !P.aDemander()) return;
   P.appliquerSons(); P.appliquerReglages();
-  if (P.portailConnu()) { bandeau(); if (!ouverture && P.aVerifier()) verrou(); }   // tout de suite, sans attendre le réseau
+  const connuAvant = !!P.portailConnu();
+  if (connuAvant) { bandeau(); if (!ouverture && P.aVerifier()) verrou(); }   // tout de suite, sans attendre le réseau
   const portail = await P.detecter();
   if (!portail) return;
+  if (!connuAvant) { bandeau(); redessinerProfil(); }   // première réponse du portail : « Mon profil » a pu être dessinée avant de savoir qu'il y en avait un
   if (ouverture) {
     bandeau(); const r = await P.relier({ ouverture });
     if (r.ok) { recharger(); return; }
     bandeau(); const d = document.getElementById('bandeau-portail'); if (d) { const s = document.createElement('span'); s.setAttribute('role', 'alert'); s.textContent = r.message; d.prepend(s); }
     return;
   }
-  const avant = JSON.stringify(P.liaison());
+  const avant = JSON.stringify(P.liaison()), vueAvant = aspect();
   const etat = await P.moi();
   if (etat === 'efface' || (etat === 'ok' && !JSON.parse(avant)?.eleve)) { recharger(); return; }   // données effacées, ou profil enfin connu : on repart sur le bon rangement
   bandeau(); P.appliquerReglages();
-  if (location.hash.startsWith('#/profil') && avant !== JSON.stringify(P.liaison())) window.dispatchEvent(new HashChangeEvent('hashchange'));
+  if (vueAvant !== aspect()) redessinerProfil();   // l'échéance change à chaque « moi » : elle seule ne justifie pas de redessiner la page
   if (P.aVerifier()) verrou();
   let dernier = 0;
   const present = () => { if (!document.getElementById('verrou') && Date.now() - dernier > 20000) { dernier = Date.now(); P.marquerPresence(); } };

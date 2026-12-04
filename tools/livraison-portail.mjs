@@ -26,7 +26,14 @@ fs.writeFileSync(path.join(dest, 'sons', 'LISEZMOI.txt'), `Sons de l'application
 Extraits de la banque GeneralUser GS (S. Christian Collins, https://www.schristiancollins.com), licence « GeneralUser GS License v2.0 » : usage, modification et redistribution permis.
 Les échantillons ont été recodés en Ogg Vorbis (format SF3) et répartis par famille d'instruments par l'outil tools/make-note-soundfont.mjs de Scorsaire.
 L'auteur demande de ne pas faire de lien direct vers ses propres fichiers : héberger sa copie, avec cette notice.
+Texte complet de la licence : LICENSE-GeneralUser-GS.txt.
 `);
+fs.copyFileSync(path.join(root, 'tools', 'licences', 'LICENSE-GeneralUser-GS.txt'), path.join(dest, 'sons', 'LICENSE-GeneralUser-GS.txt'));
+// le cache des sons porte l'empreinte des fichiers : un son remplacé sous le même nom est ainsi rechargé (l'ancien cache est supprimé par le service worker)
+const empreinteSons = crypto.createHash('sha256'); for (const f of sons) empreinteSons.update(fs.readFileSync(path.join(dest, 'sons', f)));
+const swPath = path.join(dest, 'sw.js'), sw = fs.readFileSync(swPath, 'utf8'), motif = "const SONS = 'solfege-sons';";
+if (!sw.includes(motif)) throw new Error('Nom du cache des sons introuvable dans sw.js');
+fs.writeFileSync(swPath, sw.replace(motif, `const SONS = 'solfege-sons-${empreinteSons.digest('hex').slice(0, 8)}';`));
 fs.copyFileSync(path.join(root, 'LICENSE'), path.join(dest, 'LICENSE.txt'));
 fs.writeFileSync(path.join(dest, 'version.txt'), `Solfège, version ${version} (commit ${commit}${sale ? ', avec des changements non enregistrés' : ''}), mode portail étape 1.\nSources : https://github.com/LeTournedosRossini/solfege-source\n`);
 
@@ -38,7 +45,7 @@ fs.writeFileSync(path.join(sortie, 'LISEZMOI.md'), `# Solfège, livraison pour l
 
 - \`solfege/\` : à copier tel quel et à servir **à la racine** du sous-domaine. Fichier absent : répondre 404, sans repli.
 - \`solfege/SHA256SUMS\` : vérification (\`cd solfege && sha256sum -c SHA256SUMS\`).
-- \`solfege/version.txt\`, \`solfege/LICENSE.txt\` (GPLv3), \`solfege/sons/LISEZMOI.txt\` (licence des sons).
+- \`solfege/version.txt\`, \`solfege/LICENSE.txt\` (GPLv3), \`solfege/sons/LISEZMOI.txt\` et \`solfege/sons/LICENSE-GeneralUser-GS.txt\` (licence des sons).
 - \`faux-portail.mjs\` : joue les routes « api/solfege/… » convenues, pour comparer avec les vôtres (\`node faux-portail.mjs solfege 8140\`, Node 18 ou plus, sans dépendance).
 
 ## Ce que fait cette version
@@ -46,7 +53,10 @@ Détection par \`GET api/solfege/info\` ; liaison par jeton d'ouverture (\`#t=�
 code de l'enfant ou « C'est bien Prénom ? » après 30 minutes d'absence ; changement de profil par code ; déconnexion ; les quatre causes de 401 ; réponses de \`api/\` jamais mises en cache.
 **Aucune réponse d'élève n'est envoyée.** La progression reste sur l'appareil, rangée par élève ; la déconnexion l'efface après confirmation.
 
-## À vérifier ensemble (non testé avec le vrai portail)
+## Depuis la livraison précédente
+« Mon profil » ouverte en premier sur un appareil non relié montre le formulaire de code sans recharger ; la réponse de « moi » n'efface plus une confirmation ouverte ; texte complet de la licence des sons ; le nom du cache des sons change avec les fichiers.
+
+## À vérifier ensemble (non testé sur le vrai serveur)
 - \`moi\` : \`portail\` doit être une adresse https ; \`eleve\` : une valeur stable et aléatoire.
 - \`changer-profil\` ne renvoie pas forcément \`reglages\` : ceux de l'appareil sont alors conservés.
 - Une réponse 5xx sur \`code\` est traitée comme une absence de réseau (aucun code n'est validé sans réponse 200).
