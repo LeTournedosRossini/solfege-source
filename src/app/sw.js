@@ -28,5 +28,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.origin !== location.origin) return;
+  if (url.pathname.includes('/api/')) return;   // mode portail : les réponses du serveur de l'école ne sont jamais mises en cache
   event.respondWith(caches.match(req, { ignoreSearch: false }).then((hit) => hit || caches.match(req, { ignoreSearch: true })).then((hit) => hit || fetch(req)).catch(() => (req.mode === 'navigate' ? caches.match('./index.html') : Response.error())));
 });

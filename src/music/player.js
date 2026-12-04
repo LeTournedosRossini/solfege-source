@@ -11,7 +11,7 @@ import { buildScore, renderDesc } from './describe.js';
 
 export const SOUNDS_URL = 'https://letournedosrossini.github.io/scorsaire-lecteur/bloc-notes/sounds/';
 let ctx = null, sound = null, light = null, active = null;
-let sounds = SOUNDS_URL;
+let sounds = null;   // adresse imposée (essais) ; sinon celle du portail de l'école (globalThis.solfegeSons), sinon l'adresse publique
 let onStatus = () => {};
 /** Réglages : adresse des SoundFonts (ou autre emplacement / panne simulée) et fonction qui reçoit les messages d'état. */
 export function configurePlayer(o = {}) { if (o.sounds) sounds = o.sounds; if (o.onStatus) onStatus = o.onStatus; }
@@ -73,7 +73,7 @@ export async function play(desc, { button = null, host = null } = {}) {
   let engine, kind = 'léger';
   try {
     if (!ctx || typeof AudioWorkletNode === 'undefined') throw new Error('moteur audio avancé indisponible sur cette page');
-    sound = await (await import('../../vendor/scorsaire/src/note/sound.js')).soundEngineFor({ context: ctx, base: new URL(sounds, document.baseURI), mode: 'family', sequence, previous: sound });
+    sound = await (await import('../../vendor/scorsaire/src/note/sound.js')).soundEngineFor({ context: ctx, base: new URL(sounds ?? globalThis.solfegeSons ?? SOUNDS_URL, document.baseURI), mode: 'family', sequence, previous: sound });
     engine = sound.engine; kind = 'SoundFont';
   } catch (e) {
     onStatus(`SoundFont indisponible (${e?.message ?? e}) : moteur léger.`);

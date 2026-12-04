@@ -8,6 +8,7 @@ import * as T from './oreille-theorie.js';
 import { lireDocumentScorsaire } from './oreille-import.js';
 import { documentScorsaire, nomDeFichier } from './oreille-export.js';
 import { noter, etatsActuels } from './suivi-local.js';
+import { stockEleve } from './profil.js';
 import { choisir, apresReponse, nouvelleSeance } from './suivi-tirage.js';
 import { elIntervalle, elGamme, elPhrase, libelle as libelleEl } from './suivi-elements.js';
 import * as MD from './oreille-milieu.js';
@@ -520,8 +521,8 @@ export function renderOreille($view) {
   $('gaPlayBtn').onclick = gaPlayCur; $('gaResetBtn').onclick = () => { gaScore.reset(); gaNew(false); };
 
   /* ======================= RÉPERTOIRE (phrases) ======================= */
-  const loadImported = () => { try { return JSON.parse(localStorage.getItem(IMPORT_KEY) || '[]'); } catch { return []; } };
-  const saveImported = (list) => { try { localStorage.setItem(IMPORT_KEY, JSON.stringify(list)); return true; } catch { return false; } };
+  const loadImported = () => { try { return JSON.parse(stockEleve().getItem(IMPORT_KEY) || '[]'); } catch { return []; } };
+  const saveImported = (list) => { try { stockEleve().setItem(IMPORT_KEY, JSON.stringify(list)); return true; } catch { return false; } };
   let imported = loadImported();
   const allPhrases = () => [...PHRASES.map((p, i) => ({ ...p, id: `b${i}` })), ...imported.map((p, i) => ({ genre: 'importe', title: p.title, featured: `${p.measures} mesure${p.measures > 1 ? 's' : ''} — ${p.cree ? 'phrase créée ici' : 'document Scorsaire'}`, noteDoc: p.noteDoc, id: `i${i}`, imp: i, cree: !!p.cree }))];
   const phraseDesc = (w) => (w.noteDoc ? { noteDoc: w.noteDoc, speed: 1 + speedPct / 100 } : T.withSpeed(w.desc, speedPct));
@@ -578,7 +579,7 @@ export function renderOreille($view) {
     stopAll();
     m.ouvrirEditeur({
       doc: index == null ? null : imported[index].noteDoc,
-      sounds: new URLSearchParams(location.search).get('sounds') || SOUNDS_URL,
+      sounds: new URLSearchParams(location.search).get('sounds') || globalThis.solfegeSons || SOUNDS_URL,
       theme: resolveTheme() === 'light' ? 'light' : 'dark',
       onSave: (text) => {
         if (!m.aDuContenu(text)) { $('importNote').textContent = 'La phrase est vide : placez au moins une note pour l’enregistrer.'; return; }

@@ -62,7 +62,7 @@ check('mélodie : pas de bouton de précompte', await (async () => { await p.got
 const lettres = []; await p.goto(url + '#/jeux/dictee-rythme'); await p.waitForSelector('#drg-options .dictee-option');
 for (let i = 0; i < 12; i++) { lettres.push(await p.evaluate(() => 0)); await p.locator('#drg-options .dictee-option').first().click(); await p.waitForTimeout(150); if (await p.locator('#drg-ok').count()) await p.click('#drg-ok'); else await p.waitForTimeout(1300); }
 // --- sons : piano ou clic de métronome (dictée rythmique)
-await p.goto(url + '#/jeux/dictee-rythme'); await p.waitForSelector('#drg-son-clic');
+await p.goto(url + '#/jeux/dictee-rythme'); await p.reload(); await p.waitForSelector('#drg-son-clic');
 check('sons : « Piano » actif par défaut, « Clic de métronome » proposé', (await p.locator('#drg-son-piano').getAttribute('aria-pressed')) === 'true' && (await p.locator('#drg-son-clic').getAttribute('aria-pressed')) === 'false');
 await p.click('#drg-son-clic');
 check('sons : le choix « clic » est mémorisé', (await p.evaluate(() => localStorage.getItem('solfege_dictee_son'))) === 'clic' && (await p.locator('#drg-son-clic').getAttribute('aria-pressed')) === 'true');

@@ -4,6 +4,7 @@ import { mountScore, configurePlayer, stopAll } from '../music/player.js';
 import { CATALOGUE } from './data/catalogue.js';
 import { evaluateRhythm } from './rythme-eval.js';
 import { noter, etatsActuels } from './suivi-local.js';
+import { stockEleve } from './profil.js';
 import { choisir, apresReponse, nouvelleSeance } from './suivi-tirage.js';
 import { elNote, elIntervalleLecture, elSimple, elRythme, libelle as libelleEl } from './suivi-elements.js';
 import { noteDuDegre, intervalAuHasard } from './jeux-tonalites.js';
@@ -24,12 +25,12 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 // Même clé de stockage que l'application actuelle
 function recordScore(gameId, score, total) {
   try {
-    const s = JSON.parse(localStorage.getItem('solfege_progress') || '{}');
+    const s = JSON.parse(stockEleve().getItem('solfege_progress') || '{}');
     s.games = s.games || {};
     const g = s.games[gameId] || { best: 0, played: 0 };
     g.played += 1; if (score > g.best) g.best = score; g.last = score; g.lastTotal = total;
     s.games[gameId] = g;
-    localStorage.setItem('solfege_progress', JSON.stringify(s));
+    stockEleve().setItem('solfege_progress', JSON.stringify(s));
   } catch (e) { /* stockage indisponible : ignoré */ }
 }
 
@@ -347,7 +348,7 @@ const LEVELS = [
 ];
 function rhythmGame($view) {
   let level = 1;
-  try { level = Math.min(LEVELS.length, Math.max(1, Number(localStorage.getItem('solfege_rythme_niveau')) || 1)); } catch (e) { /* ignoré */ }
+  try { level = Math.min(LEVELS.length, Math.max(1, Number(stockEleve().getItem('solfege_rythme_niveau')) || 1)); } catch (e) { /* ignoré */ }
   $view.innerHTML = `
     ${crumb('#/jeux', 'Tous les jeux')}
     <div class="game-shell">
@@ -375,7 +376,7 @@ function rhythmGame($view) {
   const setLevel = (l) => {
     level = l; levelEl.textContent = String(l);
     levelsEl.querySelectorAll('.ans-btn').forEach((b) => { const on = Number(b.dataset.l) === l; b.setAttribute('aria-pressed', String(on)); b.style.borderColor = on ? 'var(--accent-deep)' : ''; b.style.fontWeight = on ? '700' : ''; });
-    try { localStorage.setItem('solfege_rythme_niveau', String(l)); } catch (e) { /* ignoré */ }
+    try { stockEleve().setItem('solfege_rythme_niveau', String(l)); } catch (e) { /* ignoré */ }
   };
   const later = (fn, ms) => timeouts.push(setTimeout(fn, Math.max(0, ms)));
   const clearAll = () => { timeouts.forEach(clearTimeout); timeouts = []; clearTimeout(idleTimer); sources.forEach((o) => { try { o.stop(); } catch (e) { /* déjà arrêté */ } }); sources = []; };
@@ -504,7 +505,7 @@ export function sightPattern(levelIndex, rnd = Math.random) {
 
 function rhythmSightGame($view) {
   let level = 1;
-  try { level = Math.min(SIGHT_LEVELS.length, Math.max(1, Number(localStorage.getItem('solfege_rythme_vue_niveau')) || 1)); } catch (e) { /* ignoré */ }
+  try { level = Math.min(SIGHT_LEVELS.length, Math.max(1, Number(stockEleve().getItem('solfege_rythme_vue_niveau')) || 1)); } catch (e) { /* ignoré */ }
   $view.innerHTML = `
     ${crumb('#/jeux', 'Tous les jeux')}
     <div class="game-shell">
@@ -531,7 +532,7 @@ function rhythmSightGame($view) {
   const setLevel = (l) => {
     level = l; levelEl.textContent = String(l);
     levelsEl.querySelectorAll('.ans-btn').forEach((b) => { const on = Number(b.dataset.l) === l; b.setAttribute('aria-pressed', String(on)); b.style.borderColor = on ? 'var(--accent-deep)' : ''; b.style.fontWeight = on ? '700' : ''; });
-    try { localStorage.setItem('solfege_rythme_vue_niveau', String(l)); } catch (e) { /* ignoré */ }
+    try { stockEleve().setItem('solfege_rythme_vue_niveau', String(l)); } catch (e) { /* ignoré */ }
   };
   function newPattern() {
     stopAll(); clearTimeout(idleTimer);

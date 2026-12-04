@@ -4,6 +4,8 @@
 import { CATALOGUE } from './data/catalogue.js';
 import { liensLecons } from './liens.js';
 import { htmlReprise } from './reprise.js';
+import { demarrer, bandeau, renderProfil } from './portail-ui.js';
+import { CLE_THEME_CHOISI } from './portail.js';
 import { htmlCours, brancherChoixCours } from './parcours.js';
 const { lessons: LESSONS, games: GAMES, tools: TOOLS } = CATALOGUE;
 
@@ -134,6 +136,8 @@ route(/^#\/progression$/, function progression() {
   return () => { gone = true; };
 });
 
+route(/^#\/profil$/, function profil() { renderProfil($view); bandeau(); });
+
 route(/^#\/donnees$/, function donneesPage() {
   let gone = false;
   import('./donnees.js').then((m) => { if (!gone) m.renderDonnees($view); }).catch(() => { $view.innerHTML = '<p>La page n’a pas pu être chargée. Vérifiez la connexion puis réessayez.</p>'; });
@@ -164,6 +168,7 @@ function applyThemeIcon() {
   themeBtn.setAttribute('title', meta.label);
 }
 themeBtn.addEventListener('click', () => {
+  try { localStorage.setItem(CLE_THEME_CHOISI, '1'); } catch (e) { /* ignoré */ }
   const cur = document.documentElement.getAttribute('data-theme') || '';
   const next = THEME_CYCLE[(THEME_CYCLE.indexOf(cur) + 1) % THEME_CYCLE.length];
   if (next) { document.documentElement.setAttribute('data-theme', next); try { localStorage.setItem('solfege_theme', next); } catch (e) { /* ignoré */ } }
@@ -186,4 +191,8 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').then((reg) => reg.update()).catch(() => { /* pas de service worker en prévisualisation locale non sécurisée */ }); });
 }
 
+// Mode portail : un jeton d'ouverture arrive dans le fragment « #t=… » (jamais envoyé au serveur) ; on le retire aussitôt de l'adresse.
+const ouverture = /^#t=([\w.~-]+)/.exec(location.hash)?.[1] ?? null;
+if (location.hash.startsWith('#t=')) history.replaceState(null, '', `${location.pathname}${location.search}#/`);
 navigate();
+demarrer(ouverture).then(applyThemeIcon).catch(() => { /* le mode portail ne doit jamais empêcher l'application de fonctionner */ });

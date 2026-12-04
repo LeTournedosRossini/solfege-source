@@ -1,15 +1,16 @@
 // Page « Mes données » (DON-01 à 05) : ce qui est enregistré et où, protection du stockage, sauvegarde et restauration par fichier, remise à zéro avec confirmation.
 import { exporter, analyser, appliquer, remettreAZero } from './suivi-donnees.js';
 import { donnees } from './suivi-local.js';
+import { stockEleve, lireLiaison } from './profil.js';
 
 const crumb = (href, label) => `<a class="crumb" href="${href}">← ${label}</a>`;
-const stock = () => { try { return window.localStorage; } catch { return null; } };
+const stock = () => stockEleve();
 
 export function renderDonnees($view) {
   const nEvts = donnees().evts.length;
   $view.innerHTML = `
     ${crumb('#/progression', 'Ma progression')}
-    <div class="section-head"><h2>Mes données</h2><p>Tout ce qui concerne votre progression reste sur cet appareil. Aucun compte, aucun serveur.</p></div>
+    <div class="section-head"><h2>Mes données</h2><p>Tout ce qui concerne votre progression reste sur cet appareil. ${lireLiaison()?.eleve ? 'Même relié au portail de l’école, rien de votre progression n’est encore envoyé.' : 'Aucun compte, aucun serveur.'}</p></div>
     <section class="prog-bloc" aria-labelledby="d-info"><h3 id="d-info">Ce qui est enregistré</h3>
       <ul class="d-liste">
         <li>Chaque réponse aux jeux : le jeu, l’élément travaillé (par exemple « tierce majeure »), juste ou faux, la réponse donnée et la date.</li>
