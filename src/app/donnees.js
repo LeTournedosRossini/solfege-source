@@ -2,6 +2,7 @@
 import { exporter, analyser, appliquer, remettreAZero } from './suivi-donnees.js';
 import { donnees } from './suivi-local.js';
 import { stockEleve, lireLiaison } from './profil.js';
+import { synchroniser, copieActive } from './sync.js';
 
 const crumb = (href, label) => `<a class="crumb" href="${href}">← ${label}</a>`;
 const stock = () => stockEleve();
@@ -10,7 +11,7 @@ export function renderDonnees($view) {
   const nEvts = donnees().evts.length;
   $view.innerHTML = `
     ${crumb('#/progression', 'Ma progression')}
-    <div class="section-head"><h2>Mes données</h2><p>Tout ce qui concerne votre progression reste sur cet appareil. ${lireLiaison()?.eleve ? 'Même relié au portail de l’école, rien de votre progression n’est encore envoyé.' : 'Aucun compte, aucun serveur.'}</p></div>
+    <div class="section-head"><h2>Mes données</h2><p>${lireLiaison()?.progression?.active ? 'Votre progression est gardée sur cet appareil et copiée sur le serveur de l’école. Effacer ici n’efface pas la copie : elle revient sur cet appareil à la synchronisation suivante. Pour tout supprimer, demandez à arrêter la copie (famille ou école).' : lireLiaison()?.eleve ? 'Tout ce qui concerne votre progression reste sur cet appareil : même relié au portail de l’école, rien n’en est envoyé tant que la copie n’est pas activée.' : 'Tout ce qui concerne votre progression reste sur cet appareil. Aucun compte, aucun serveur.'}</p></div>
     <section class="prog-bloc" aria-labelledby="d-info"><h3 id="d-info">Ce qui est enregistré</h3>
       <ul class="d-liste">
         <li>Chaque réponse aux jeux : le jeu, l’élément travaillé (par exemple « tierce majeure »), juste ou faux, la réponse donnée et la date.</li>
@@ -73,6 +74,12 @@ export function renderDonnees($view) {
   // DON-02 : remise à zéro, en deux temps
   $('d-effacer').addEventListener('click', () => { $('d-confirme').hidden = false; $('d-oui').focus(); });
   $('d-non').addEventListener('click', () => { $('d-confirme').hidden = true; $('d-effacer').focus(); });
-  $('d-oui').addEventListener('click', () => { const s = stock(); if (s) remettreAZero(s); $('d-confirme').hidden = true; majCompte(); msg('Progression effacée.'); });
+  $('d-oui').addEventListener('click', async () => {
+    const s = stock(); if (s) remettreAZero(s); $('d-confirme').hidden = true; majCompte();
+    if (!copieActive()) { msg('Progression effacée.'); return; }
+    msg('Progression effacée sur cet appareil. Récupération de la copie du serveur…');
+    const r = await synchroniser(); majCompte();
+    msg(r.raison ? 'Progression effacée sur cet appareil. La copie du serveur reviendra dès que le serveur sera joignable.' : 'Progression effacée sur cet appareil, puis retrouvée depuis la copie du serveur. Pour tout supprimer, il faut arrêter la copie.');
+  });
   return null;
 }

@@ -30,13 +30,13 @@ const lab0 = await p.locator('#oct-label').textContent(); const op = await osc()
 await p.locator('.pkey.white').nth(2).dispatchEvent('pointerdown'); check('piano : une touche joue un son et s\'allume', (await osc()) === op + 1 && await p.locator('.pkey.active').count() >= 1);
 await p.keyboard.press('a'); await p.keyboard.press('w'); check('piano : touches du clavier (A et W)', (await osc()) === op + 3);
 await p.click('#oct-up'); check('piano : octave +', (await p.locator('#oct-label').textContent()) !== lab0, lab0 + ' → ' + (await p.locator('#oct-label').textContent()));
-// accordeur
+// accordeur (les modes, cordes et réglages sont dans test-accordeur.mjs)
 await p.goto(url + '#/outils/accordeur'); await p.waitForSelector('#mic-btn'); await p.click('#mic-btn');
 await p.waitForFunction(() => document.getElementById('t-note').textContent !== '—', null, { timeout: 15000 }).catch(() => {});
 await p.waitForTimeout(1500);
-const note = await p.locator('#t-note').textContent(), cents = await p.locator('#t-cents').textContent();
-check('accordeur : un la à 440 Hz est reconnu', note === 'La4', `${note} · ${cents}`);
-const c = parseInt(cents); check('accordeur : écart inférieur à 10 centièmes', Math.abs(c) <= 10, cents);
+const note = await p.locator('#t-note').textContent(), verdict = await p.locator('#acc-verdict').textContent();
+check('accordeur : un la à 440 Hz est reconnu', note === 'La4', note);
+check('accordeur : annoncé juste', verdict.includes('Juste'), verdict);
 await p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); await p.waitForTimeout(300);
 check('accordeur : onglet masqué → micro coupé, bouton de réactivation', await p.locator('#mic-btn').isVisible() && (await p.locator('#t-cents').textContent()).includes('micro coupé'), await p.locator('#t-cents').textContent());
 check('aucune ressource externe', externes.length === 0, externes.join(' '));

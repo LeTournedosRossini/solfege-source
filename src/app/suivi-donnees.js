@@ -1,5 +1,5 @@
 // Données de l'élève : export et import de la progression sous forme de fichier (DON-01), remise à zéro (DON-02). Pur (le stockage est passé en paramètre), testable sous Node.
-import { CLE, VERSION, charger, MAX_EVENEMENTS } from './suivi.js';
+import { CLE, VERSION, charger, MAX_EVENEMENTS, nouvelId } from './suivi.js';
 
 export const FORMAT = 'solfege-progression';
 const CLE_SCORES = 'solfege_progress';          // meilleurs scores par jeu (ancienne clé, conservée)
@@ -21,7 +21,7 @@ export function analyser(texte) {
   try { d = JSON.parse(texte); } catch { return { ok: false, erreur: 'Ce fichier n’est pas une sauvegarde de progression (texte illisible).' }; }
   if (!d || d.format !== FORMAT) return { ok: false, erreur: 'Ce fichier n’est pas une sauvegarde de progression Solfège.' };
   if (!Number.isInteger(d.version) || d.version > VERSION) return { ok: false, erreur: 'Cette sauvegarde vient d’une version plus récente de l’application : mettez l’application à jour.' };
-  const evts = (Array.isArray(d.suivi?.evts) ? d.suivi.evts : []).filter(evtValide).slice(-MAX_EVENEMENTS).map((e) => ({ t: e.t, j: e.j, e: e.e, m: e.m, ok: e.ok, ...(e.r != null ? { r: String(e.r).slice(0, 60) } : {}), ...(e.c != null ? { c: String(e.c).slice(0, 40) } : {}) }));
+  const evts = (Array.isArray(d.suivi?.evts) ? d.suivi.evts : []).filter(evtValide).slice(-MAX_EVENEMENTS).map((e) => ({ ...(typeof e.id === 'string' && /^[0-9a-f-]{36}$/i.test(e.id) ? { id: e.id.toLowerCase() } : {}), t: e.t, j: e.j, e: e.e, m: e.m, ok: e.ok, ...(e.r != null ? { r: String(e.r).slice(0, 60) } : {}), ...(e.c != null ? { c: String(e.c).slice(0, 40) } : {}) }));
   const lecons = {};
   for (const [id, l] of Object.entries(d.suivi?.lecons && typeof d.suivi.lecons === 'object' ? d.suivi.lecons : {})) if (id.length < 60 && l && (Number.isFinite(l.debut) || Number.isFinite(l.fin))) lecons[id] = { ...(Number.isFinite(l.debut) ? { debut: l.debut } : {}), ...(Number.isFinite(l.fin) ? { fin: l.fin } : {}) };
   const scores = {};
@@ -34,15 +34,17 @@ export function analyser(texte) {
 /** Applique des données importées. `mode` : 'fusion' (on garde ce qui est déjà là et on ajoute le reste, sans doublon) ou 'remplace'. */
 export function appliquer(stockage, donnees, mode = 'fusion') {
   const local = mode === 'remplace' ? { evts: [], lecons: {} } : charger(stockage);
-  const vus = new Set(local.evts.map((e) => `${e.t}|${e.j}|${e.e}|${e.m}`));
-  const evts = [...local.evts, ...donnees.evts.filter((e) => !vus.has(`${e.t}|${e.j}|${e.e}|${e.m}`))].sort((a, b) => a.t - b.t).slice(-MAX_EVENEMENTS);
+  const vus = new Set(local.evts.map((e) => `${e.t}|${e.j}|${e.e}|${e.m}`)), ids = new Set(local.evts.map((e) => e.id).filter(Boolean));
+  // un événement importé n'est pas encore envoyé au serveur (l'indicateur d'envoi n'est jamais repris d'un fichier) ; il garde son identifiant s'il en a un, sinon il en reçoit un
+  const nouveaux = donnees.evts.filter((e) => !vus.has(`${e.t}|${e.j}|${e.e}|${e.m}`) && !(e.id && ids.has(e.id))).map(({ s, ...e }) => ({ ...e, id: e.id ?? nouvelId() }));
+  const evts = [...local.evts, ...nouveaux].sort((a, b) => a.t - b.t).slice(-MAX_EVENEMENTS);
   const lecons = { ...local.lecons };
   for (const [id, l] of Object.entries(donnees.lecons)) {
     const a = lecons[id] || {};
     const debut = Math.min(...[a.debut, l.debut].filter(Number.isFinite)), fin = Math.max(...[a.fin, l.fin].filter(Number.isFinite));
     lecons[id] = { ...(Number.isFinite(debut) ? { debut } : {}), ...(Number.isFinite(fin) ? { fin } : {}) };
   }
-  stockage.setItem(CLE, JSON.stringify({ v: VERSION, evts, lecons }));
+  stockage.setItem(CLE, JSON.stringify({ v: VERSION, evts, lecons, levts: local.levts ?? [], ...(local.migre ? { migre: true } : {}), ...(local.tronque ? { tronque: true } : {}) }));   // les événements de leçon déjà créés sont conservés (l'état fusionné sera complété à la prochaine synchronisation)
   const sc = mode === 'remplace' ? {} : (lireJson(stockage, CLE_SCORES)?.games ?? {});
   for (const [id, g] of Object.entries(donnees.scores)) { const a = sc[id]; sc[id] = !a ? g : { best: Math.max(a.best, g.best), played: Math.max(a.played, g.played), last: (a.played >= g.played ? a : g).last, lastTotal: (a.played >= g.played ? a : g).lastTotal }; }
   stockage.setItem(CLE_SCORES, JSON.stringify({ ...(lireJson(stockage, CLE_SCORES) ?? {}), games: sc }));
@@ -52,7 +54,7 @@ export function appliquer(stockage, donnees, mode = 'fusion') {
 
 /** Efface toute la progression (journal, leçons, scores, réglages de jeu). Les phrases créées ou importées, le thème et le reste ne sont pas touchés. */
 export function remettreAZero(stockage) {
-  const aEffacer = [CLE, CLE_SCORES];
+  const aEffacer = [CLE, CLE_SCORES, 'solfege_sync'];   // le point de reprise de la copie aussi : si elle est active, l'historique copié sur le serveur revient
   for (let i = 0; i < (stockage.length ?? 0); i++) { const k = stockage.key(i); if (PREFIXES_REGLAGES.some((p) => k.startsWith(p))) aEffacer.push(k); }
   aEffacer.forEach((k) => stockage.removeItem(k));
   return aEffacer.length;

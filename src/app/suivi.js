@@ -9,7 +9,9 @@ export const MAX_EVENEMENTS = 8000;       // au-delà, les plus anciens sont ret
 export const JOUR = 86400000;
 
 /** Un événement de réponse : { t (ms), j (jeu), e (élément), m ('L' lecture | 'O' oreille), ok (0|1), r (réponse donnée, facultatif), c (contexte : sens, tonalité…, facultatif) }. */
-const vide = () => ({ v: VERSION, evts: [], lecons: {} });
+const vide = () => ({ v: VERSION, evts: [], lecons: {}, levts: [] });
+/** Identifiant unique d'un événement (copie du serveur : un renvoi garde le même). */
+export const nouvelId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = Math.floor(Math.random() * 16); return (c === 'x' ? r : (r & 3) | 8).toString(16); }));
 
 export function charger(stockage) {
   try {
@@ -17,12 +19,19 @@ export function charger(stockage) {
     if (!brut) return vide();
     const d = JSON.parse(brut);
     if (!d || d.v !== VERSION || !Array.isArray(d.evts)) return vide();
-    return { v: VERSION, evts: d.evts, lecons: d.lecons && typeof d.lecons === 'object' ? d.lecons : {} };
+    return { v: VERSION, evts: d.evts, lecons: d.lecons && typeof d.lecons === 'object' ? d.lecons : {}, levts: Array.isArray(d.levts) ? d.levts : [], ...(d.migre ? { migre: true } : {}), ...(d.tronque ? { tronque: true } : {}) };
   } catch { return vide(); }
 }
 
+/** Retire les plus anciennes réponses au-delà du plafond (des réponses reçues d'un autre appareil peuvent être plus vieilles que les nôtres) et retient que l'historique de l'appareil n'est plus complet. */
+export function borner(d) {
+  if (d.evts.length <= MAX_EVENEMENTS) return d;
+  d.evts = d.evts.sort((a, b) => a.t - b.t).slice(d.evts.length - MAX_EVENEMENTS + 1000);
+  d.tronque = true; return d;
+}
+
 function ecrire(stockage, d) {
-  if (d.evts.length > MAX_EVENEMENTS) d.evts = d.evts.slice(d.evts.length - MAX_EVENEMENTS + 1000);
+  borner(d);
   try { stockage.setItem(CLE, JSON.stringify(d)); return true; } catch { return false; } // stockage plein ou indisponible : le suivi est simplement perdu, jamais d'erreur visible
 }
 
@@ -30,7 +39,7 @@ function ecrire(stockage, d) {
 export function enregistrer(stockage, ev, maintenant = Date.now()) {
   if (!ev || !ev.j || !ev.e || (ev.m !== 'L' && ev.m !== 'O')) return false;
   const d = charger(stockage);
-  const e = { t: maintenant, j: ev.j, e: ev.e, m: ev.m, ok: ev.ok ? 1 : 0 };
+  const e = { id: nouvelId(), t: maintenant, j: ev.j, e: ev.e, m: ev.m, ok: ev.ok ? 1 : 0 };
   if (ev.r != null) e.r = String(ev.r).slice(0, 60);
   if (ev.c != null) e.c = String(ev.c).slice(0, 40);
   d.evts.push(e);
@@ -40,9 +49,10 @@ export function enregistrer(stockage, ev, maintenant = Date.now()) {
 /** Leçon commencée (à l'ouverture) ou terminée (par une action volontaire de l'élève). « commencée » n'est enregistrée qu'une fois ; « terminée » peut être annulée. */
 export function marquerLecon(stockage, id, etat, maintenant = Date.now()) {
   const d = charger(stockage), l = d.lecons[id] || {};
-  if (etat === 'debut' && !l.debut) l.debut = maintenant;
-  else if (etat === 'fin') { l.fin = maintenant; l.debut = l.debut || maintenant; }
-  else if (etat === 'rouvrir') delete l.fin;
+  const evt = (a) => d.levts.push({ id: nouvelId(), t: maintenant, lecon: id, a });   // chaque changement d'état est aussi un événement (copie sur le serveur)
+  if (etat === 'debut' && !l.debut) { l.debut = maintenant; evt('debut'); }
+  else if (etat === 'fin') { if (!l.debut) { l.debut = maintenant; evt('debut'); } l.fin = maintenant; evt('fin'); }
+  else if (etat === 'rouvrir') { delete l.fin; evt('rouvrir'); }
   else return false;
   d.lecons[id] = l;
   return ecrire(stockage, d);
@@ -90,3 +100,15 @@ export function etats(evts, maintenant = Date.now()) {
 }
 
 export const cleDe = (e, m) => `${m}|${e}`;
+
+/** État des leçons d'après leurs événements : pour chaque leçon, la première ouverture et la fin si la leçon n'a pas été rouverte depuis (le plus récent décide ; à égalité, la fin). */
+export function lecons_depuis(levts) {
+  const out = {}, tri = [...levts].sort((a, b) => a.t - b.t);
+  for (const e of tri) {
+    const l = (out[e.lecon] ||= {});
+    if (e.a === 'debut') l.debut = Math.min(l.debut ?? Infinity, e.t);
+    else if (e.a === 'fin') { l.fin = e.t; l.debut = Math.min(l.debut ?? Infinity, e.t); }
+    else if (e.a === 'rouvrir') delete l.fin;
+  }
+  return out;
+}

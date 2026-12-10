@@ -1,5 +1,9 @@
 // Interface du mode portail (étape 1) : bandeau « Connecté : prénom », page « Mon profil », verrou à la réouverture (code de l'enfant ou « C'est bien Prénom ? »).
 import * as P from './portail.js';
+import * as S from './sync.js';
+
+export const MENTION = 'Ta progression est copiée sur le serveur de l’école pour la retrouver sur tous tes appareils. Seuls toi et ta famille la voyez : tes professeurs ne la voient pas. Elle reste aussi sur cet appareil.';
+export const MENTION_ARRET = 'Arrêter la copie (demande à ta famille ou à l’école) efface la copie du serveur, mais pas la progression gardée sur tes appareils. Les sauvegardes du serveur peuvent garder la copie jusqu’à un mois.';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const recharger = () => { location.hash = '#/'; location.reload(); };
@@ -10,7 +14,7 @@ export function bandeau() {
   const l = P.liaison(), d = document.createElement('aside');
   d.id = 'bandeau-portail'; d.className = 'bandeau-portail'; d.setAttribute('aria-label', 'Compte de l’école');
   d.innerHTML = l?.eleve && !l.aRelier
-    ? `<span>Connecté : <strong>${esc(l.prenom)}</strong></span><a href="#/profil">Mon profil</a>${l.portail ? `<a href="${esc(l.portail)}">Retour au portail</a>` : ''}`
+    ? `<span>Connecté : <strong>${esc(l.prenom)}</strong>${l.progression?.active ? ' · progression copiée' : ''}</span><a href="#/profil">Mon profil</a>${l.portail ? `<a href="${esc(l.portail)}">Retour au portail</a>` : ''}`
     : `<span>${l?.aRelier ? 'Cet appareil doit être relié de nouveau.' : 'Cet appareil n’est pas relié à ton compte.'}</span><a href="#/profil">Relier l’appareil</a>`;
   document.querySelector('.topbar').after(d);
 }
@@ -24,6 +28,9 @@ function brancherCode(form, action) {
   });
 }
 
+/** « Rien en attente » ou le nombre d'événements pas encore envoyés. */
+export function etatCopie() { const n = S.nombreEnAttente(); return n ? `${n} réponse${n > 1 ? 's' : ''} pas encore envoyée${n > 1 ? 's' : ''} : l’envoi reprend dès que le réseau revient.` : 'Tout est à jour.'; }
+
 export function renderProfil($view) {
   const p = P.portailConnu(), l = P.liaison();
   const crumb = '<a class="crumb" href="#/">← Accueil</a>';
@@ -35,11 +42,12 @@ export function renderProfil($view) {
   }
   const fin = l.expireLe ? new Date(l.expireLe).toLocaleDateString('fr-FR') : null;
   $view.innerHTML = `${crumb}<div class="section-head"><h2>Mon profil</h2><p>Connecté : <strong>${esc(l.prenom)}</strong>${p.ecole ? ` — ${esc(p.ecole)}` : ''}.${fin ? ` Cet appareil reste relié jusqu’au ${fin}, et l’échéance repart à chaque utilisation.` : ''}</p></div>
-    <p>Pour l’instant, ta progression reste sur cet appareil : elle n’est pas encore envoyée à l’école.</p>
+    ${l.progression?.active ? `<section class="prog-bloc" aria-labelledby="p-copie"><h3 id="p-copie">Copie de ta progression</h3><p>${MENTION}</p><p>${MENTION_ARRET}</p><p class="petit" id="p-sync" role="status">${etatCopie()}</p><p><button type="button" class="btn btn-ghost" id="p-sync-btn">Synchroniser maintenant</button></p></section>` : '<p>Ta progression reste sur cet appareil : elle n’est pas copiée sur le serveur de l’école.</p>'}
     ${l.portail ? `<p><a class="btn btn-ghost" href="${esc(l.portail)}">Retour au portail</a></p>` : ''}
     <section class="prog-bloc" aria-labelledby="p-changer"><h3 id="p-changer">Changer de profil</h3><p>Un frère ou une sœur qui a un code d’accès peut passer sur son profil sans repasser par le portail.</p>${formulaireCode('f-changer', 'Code d’accès du profil', 'Changer de profil', 40)}</section>
     <section class="prog-bloc" aria-labelledby="p-dec"><h3 id="p-dec">Se déconnecter de cet appareil</h3><p>La progression de ${esc(l.prenom)} enregistrée sur cet appareil sera <strong>effacée</strong>. Tu peux d’abord la <a href="#/donnees">télécharger dans un fichier</a>.</p>
       <div id="dec-zone"><button type="button" class="btn btn-ghost" id="dec">Se déconnecter…</button></div></section>`;
+  $view.querySelector('#p-sync-btn')?.addEventListener('click', async () => { const z = $view.querySelector('#p-sync'); z.textContent = 'Synchronisation…'; await S.synchroniser(); z.textContent = etatCopie(); });
   brancherCode($view.querySelector('#f-changer'), async (c) => { const r = await P.changerProfil(c); if (r.ok || r.recharger) recharger(); return r; });
   $view.querySelector('#dec').addEventListener('click', () => {
     const z = $view.querySelector('#dec-zone');
@@ -76,17 +84,28 @@ export function verrou() {
 }
 
 /** Ce qui se voit sur « Mon profil » et dans le bandeau (hors échéance). */
-const aspect = () => { const l = P.liaison(); return JSON.stringify([l?.eleve, l?.prenom, l?.aRelier, l?.codeRequis, l?.portail]); };
+const aspect = () => { const l = P.liaison(); return JSON.stringify([l?.eleve, l?.prenom, l?.aRelier, l?.codeRequis, l?.portail, !!l?.progression?.active]); };
 /** Redessine « Mon profil » si elle est affichée, sans jamais effacer une confirmation ouverte ou un code en cours de saisie. */
 function redessinerProfil() {
   if (!location.hash.startsWith('#/profil') || document.getElementById('dec-oui') || [...document.querySelectorAll('#view .form-code input')].some((i) => i.value)) return;
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 
+/** Copie de la progression : à l'ouverture, toutes les minutes d'activité ou dès 20 réponses en attente, au retour du réseau et à la fermeture. Jamais derrière le verrou. */
+function surSynchro() {
+  const peut = () => S.copieActive() && !document.getElementById('verrou') && !P.aVerifier();
+  const essai = () => { if (peut()) S.synchroniser().then((r) => { const z = document.getElementById('p-sync'); if (z) z.textContent = etatCopie(); return r; }); };
+  essai();
+  setInterval(() => { if (peut() && (S.nombreEnAttente() >= 20 || (S.nombreEnAttente() > 0 && document.visibilityState === 'visible'))) essai(); }, 30000);
+  window.addEventListener('online', essai);
+  window.addEventListener('pagehide', () => { if (peut() && S.nombreEnAttente() > 0) S.synchroniser({ fermeture: true }); });
+}
+
 /** Démarrage : détection du portail, liaison par « #t= », vérification de la liaison, verrou. `ouverture` : jeton lu dans l'adresse (déjà effacé). */
 export async function demarrer(ouverture) {
   if (!ouverture && !P.aDemander()) return;
   P.appliquerSons(); P.appliquerReglages();
+  window.addEventListener('solfege-copie', () => { bandeau(); redessinerProfil(); });   // copie activée ou arrêtée pendant que l'application est ouverte
   const connuAvant = !!P.portailConnu();
   if (connuAvant) { bandeau(); if (!ouverture && P.aVerifier()) verrou(); }   // tout de suite, sans attendre le réseau
   const portail = await P.detecter();
@@ -104,6 +123,7 @@ export async function demarrer(ouverture) {
   bandeau(); P.appliquerReglages();
   if (vueAvant !== aspect()) redessinerProfil();   // l'échéance change à chaque « moi » : elle seule ne justifie pas de redessiner la page
   if (P.aVerifier()) verrou();
+  surSynchro();
   let dernier = 0;
   const present = () => { if (!document.getElementById('verrou') && Date.now() - dernier > 20000) { dernier = Date.now(); P.marquerPresence(); } };
   ['pointerdown', 'keydown'].forEach((n) => window.addEventListener(n, () => { if (P.absentLongtemps()) verrou(); else present(); }, true));

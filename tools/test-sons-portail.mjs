@@ -1,0 +1,24 @@
+// De bout en bout : dans le portail, le lecteur charge ses sons depuis le sous-domaine (et aucun site extérieur). Usage : node tools/test-sons-portail.mjs [dossier livré]
+import path from 'node:path';
+import { chromium } from 'playwright-core';
+import { creerFauxPortail } from './faux-portail.mjs';
+setTimeout(() => { console.log('ARRET FORCE'); process.exit(2); }, 120000);
+const serveur = creerFauxPortail(path.resolve(process.argv[2] ?? 'dist/app')); await new Promise((ok) => serveur.listen(0, '127.0.0.1', ok));
+const url = `http://localhost:${serveur.address().port}/`;
+let ok = true; const check = (n, c, d = '') => { if (!c) ok = false; console.log(c ? 'OK  ' : 'ECHEC', n, d); };
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--no-sandbox', '--disable-gpu', '--renderer-process-limit=1'] });
+const ctx = await b.newContext({ viewport: { width: 800, height: 900 } }), p = await ctx.newPage();
+const demandes = [], erreurs = []; ctx.on('request', (r) => demandes.push(r.url())); ctx.on('response', (r) => { if (r.url().endsWith('.sf3')) console.log('   son :', r.status(), r.url().replace(url, '')); }); p.on('pageerror', (e) => erreurs.push(e.message));
+const { ouverture } = await (await fetch(url + '__test/ouvrir', { method: 'POST', body: JSON.stringify({ profil: 'camille' }) })).json();
+await p.goto(`${url}#t=${ouverture}`); await p.waitForFunction(() => document.querySelector('#bandeau-portail')?.textContent.includes('Camille'));
+const ecouter = async (hash, attente) => { await p.goto(url + hash); await p.waitForSelector(attente); await p.locator(attente).first().click(); await p.waitForTimeout(5000); };
+await ecouter('#/jeux/accords', '.abc-play-btn');
+check('jeu de lecture : le son « piano » est demandé au sous-domaine', demandes.some((u) => u === url + 'sons/note-piano.sf3'));
+await ecouter('#/cours/articulations', '.abc-play-btn');
+check('leçon au violon : le son « cordes » est demandé au sous-domaine', demandes.some((u) => u === url + 'sons/note-strings.sf3'));
+await p.goto(url + '#/oreille'); await p.waitForSelector('#ecStaffWrap svg'); await p.click('#ecPlay'); await p.waitForTimeout(3000);
+check('module d\'oreille : le moteur annonce la SoundFont', (await p.locator('#engineLabel').textContent()) === 'SoundFont', await p.locator('#engineLabel').textContent());
+const dehors = demandes.filter((u) => /^https?:/.test(u) && !u.startsWith(url));
+check('aucune demande vers un autre site', dehors.length === 0, dehors.slice(0, 3).join(' '));
+check('aucune erreur JavaScript', erreurs.length === 0, erreurs.join(' | '));
+await b.close(); serveur.close(); console.log(ok ? 'TOUT EST BON' : 'DES ECHECS'); process.exit(ok ? 0 : 1);

@@ -13,7 +13,7 @@ const app = path.join(root, 'dist', 'app');
 const version = /VERSION = '([0-9a-f]+)'/.exec(fs.readFileSync(path.join(app, 'sw.js'), 'utf8'))[1];
 const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root }).toString().trim();
 const sale = execFileSync('git', ['status', '--porcelain'], { cwd: root }).toString().trim() !== '';
-const sortie = path.resolve(process.argv[2] ?? path.join(root, '..', 'livraisons', `solfege-portail-etape1-${version}`));
+const sortie = path.resolve(process.argv[2] ?? path.join(root, '..', 'livraisons', `solfege-portail-etape2-${version}`));
 if (fs.existsSync(sortie)) throw new Error(`Le dossier existe déjà : ${sortie}`);
 const dest = path.join(sortie, 'solfege');
 fs.cpSync(app, dest, { recursive: true });
@@ -35,31 +35,28 @@ const swPath = path.join(dest, 'sw.js'), sw = fs.readFileSync(swPath, 'utf8'), m
 if (!sw.includes(motif)) throw new Error('Nom du cache des sons introuvable dans sw.js');
 fs.writeFileSync(swPath, sw.replace(motif, `const SONS = 'solfege-sons-${empreinteSons.digest('hex').slice(0, 8)}';`));
 fs.copyFileSync(path.join(root, 'LICENSE'), path.join(dest, 'LICENSE.txt'));
-fs.writeFileSync(path.join(dest, 'version.txt'), `Solfège, version ${version} (commit ${commit}${sale ? ', avec des changements non enregistrés' : ''}), mode portail étape 1.\nSources : https://github.com/LeTournedosRossini/solfege-source\n`);
+fs.writeFileSync(path.join(dest, 'version.txt'), `Solfège, version ${version} (commit ${commit}${sale ? ', avec des changements non enregistrés' : ''}), mode portail étapes 1 et 2.\nSources : https://github.com/LeTournedosRossini/solfege-source\n`);
 
 const fichiers = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? fichiers(path.join(d, e.name)) : [path.join(d, e.name)]));
 const lignes = fichiers(dest).map((f) => `${crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex')}  ${path.relative(dest, f)}`).sort((a, b) => a.slice(66).localeCompare(b.slice(66)));
 fs.writeFileSync(path.join(dest, 'SHA256SUMS'), lignes.join('\n') + '\n');
 fs.copyFileSync(path.join(root, 'tools', 'faux-portail.mjs'), path.join(sortie, 'faux-portail.mjs'));
-fs.writeFileSync(path.join(sortie, 'LISEZMOI.md'), `# Solfège, livraison pour le portail : étape 1 (version ${version})
+fs.writeFileSync(path.join(sortie, 'LISEZMOI.md'), `# Solfège, livraison pour le portail : étape 2 (version ${version})
 
 - \`solfege/\` : à copier tel quel et à servir **à la racine** du sous-domaine. Fichier absent : répondre 404, sans repli.
 - \`solfege/SHA256SUMS\` : vérification (\`cd solfege && sha256sum -c SHA256SUMS\`).
-- \`solfege/version.txt\`, \`solfege/LICENSE.txt\` (GPLv3), \`solfege/sons/LISEZMOI.txt\` et \`solfege/sons/LICENSE-GeneralUser-GS.txt\` (licence des sons).
-- \`faux-portail.mjs\` : joue les routes « api/solfege/… » convenues, pour comparer avec les vôtres (\`node faux-portail.mjs solfege 8140\`, Node 18 ou plus, sans dépendance).
+- \`solfege/version.txt\`, \`solfege/LICENSE.txt\` (GPLv3), \`solfege/sons/\` (cinq sons, notice et texte de licence).
+- \`faux-portail.mjs\` : joue les routes convenues (étapes 1 et 2), pour comparer avec les vôtres (\`node faux-portail.mjs solfege 8140\`, Node 18 ou plus, sans dépendance).
 
-## Ce que fait cette version
-Détection par \`GET api/solfege/info\` ; liaison par jeton d'ouverture (\`#t=…\`, effacé aussitôt) ou code à 8 caractères ; « Connecté : prénom » ; thème et taille de texte reçus de \`relier\` ; retour au portail ;
-code de l'enfant ou « C'est bien Prénom ? » après 30 minutes d'absence ; changement de profil par code ; déconnexion ; les quatre causes de 401 ; réponses de \`api/\` jamais mises en cache.
-**Aucune réponse d'élève n'est envoyée.** La progression reste sur l'appareil, rangée par élève ; la déconnexion l'efface après confirmation.
-
-## Depuis la livraison précédente
-« Mon profil » ouverte en premier sur un appareil non relié montre le formulaire de code sans recharger ; la réponse de « moi » n'efface plus une confirmation ouverte ; texte complet de la licence des sons ; le nom du cache des sons change avec les fichiers.
+## Ce que fait cette version (en plus de l'étape 1)
+Lit \`progression: { active, par }\` dans \`moi\`. **Tant que \`active\` est faux, rien n'est envoyé** et la progression reste sur l'appareil, comme à l'étape 1.
+Quand \`active\` est vrai : envoi par \`POST api/solfege/sync\` (lots de 200 au plus, format du message du 6 décembre), réception des événements des autres appareils, résumé, mention affichée dans le bandeau et sur « Mon profil ».
+Un événement n'est marqué envoyé qu'après une réponse 200 ; refusé (\`rejetes\`) il est marqué à part et jamais renvoyé ; un renvoi est sans danger. Envoi à l'ouverture, toutes les 30 secondes si des réponses attendent, au retour du réseau et à la fermeture de la page. Jamais derrière le verrou du code enfant.
+Copie arrêtée (\`active\` faux ou \`403 copie_inactive\`) : l'application cesse d'envoyer, garde sa progression, et à la réactivation renvoie tout son historique.
 
 ## À vérifier ensemble (non testé sur le vrai serveur)
-- \`moi\` : \`portail\` doit être une adresse https ; \`eleve\` : une valeur stable et aléatoire.
-- \`changer-profil\` ne renvoie pas forcément \`reglages\` : ceux de l'appareil sont alors conservés.
-- Une réponse 5xx sur \`code\` est traitée comme une absence de réseau (aucun code n'est validé sans réponse 200).
-- Micro, HTTPS, service worker et sons sur le vrai sous-domaine, et sur un iPhone installé sur l'écran d'accueil.
+- Vos routes réelles contre notre faux portail : codes d'erreur, \`depuis\`, \`suite\`, plafond de 500 événements rendus.
+- Un deuxième appareil reçoit bien l'historique ; un événement hors format est refusé sans bloquer les autres.
+- Micro, iPhone installé, sons sur le vrai sous-domaine (inchangés depuis l'étape 1).
 `);
 console.log(`Livraison : ${sortie}\n${lignes.length} fichiers dans solfege/`);

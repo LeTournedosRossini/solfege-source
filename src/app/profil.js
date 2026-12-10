@@ -3,7 +3,7 @@
 export const CLE_LIAISON = 'solfege-liaison';
 const PREFIXE = 'solfege-eleve:';
 /** Données personnelles (les réglages d'affichage ou de jeu, eux, restent communs à l'appareil). */
-export const PERSONNELLES = ['solfege_suivi', 'solfege_progress', 'solfege_oreille_import', 'solfege_rythme_niveau', 'solfege_rythme_vue_niveau'];
+export const PERSONNELLES = ['solfege_sync', 'solfege_suivi', 'solfege_progress', 'solfege_oreille_import', 'solfege_rythme_niveau', 'solfege_rythme_vue_niveau'];
 
 const ls = () => { try { return window.localStorage; } catch { return null; } };
 export const lireLiaison = () => { try { return JSON.parse(ls()?.getItem(CLE_LIAISON) || 'null'); } catch { return null; } };

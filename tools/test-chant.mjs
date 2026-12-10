@@ -18,6 +18,7 @@ await p.goto(url); await p.evaluate(() => localStorage.clear());
 await p.goto(url + '#/jeux/chant-note?note=C4'); await p.waitForSelector('#chg-staff svg');
 check('page : portée, trois niveaux, micro à activer', await p.locator('#chg-niveau .chip').count() === 3 && await p.locator('#chg-micro').isVisible() && (await p.locator('#chg-etat').textContent()).includes('Active le micro'));
 await p.click('#chg-micro');
+await p.waitForTimeout(500); check('micro ouvert : le bouton « Activer le micro » disparaît', await p.locator('#chg-micro').isHidden());
 await p.waitForFunction(() => /Bravo/.test(document.getElementById('chg-feedback')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
 const fb = await p.locator('#chg-feedback').textContent();
 check('Do joué, Do demandé : « Bravo, c’est bien Do »', /Bravo : c’est bien Do/.test(fb), fb);

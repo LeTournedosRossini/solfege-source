@@ -11,6 +11,9 @@ const THEMES = { clair: 'light', sombre: 'dark', contraste: 'contrast' };
 const lire = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
 const ecrire = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignoré */ } };
 
+let rappelProgression = null;
+/** Appelé quand « moi » donne l'état de la copie de la progression : (nouvel état, ancien état). */
+export const surProgression = (f) => { rappelProgression = f; };
 export const portailConnu = () => lire(CLE_PORTAIL);
 export const liaison = () => lireLiaison();
 
@@ -71,7 +74,9 @@ export async function moi() {
   if (rep.statut === 401) return refus(rep.data?.code);
   if (rep.statut !== 200 || !rep.data?.eleve) return 'indisponible';
   const d = rep.data;
-  ecrireLiaison({ ...l, eleve: String(d.eleve), prenom: String(d.prenom ?? ''), portail: urlSure(d.portail), expireLe: d.expireLe, codeRequis: !!d.codeRequis, aRelier: undefined });
+  const prog = { active: !!d.progression?.active, par: d.progression?.par === 'famille' || d.progression?.par === 'ecole' ? d.progression.par : null };
+  ecrireLiaison({ ...l, eleve: String(d.eleve), prenom: String(d.prenom ?? ''), portail: urlSure(d.portail), expireLe: d.expireLe, codeRequis: !!d.codeRequis, aRelier: undefined, progression: prog });
+  rappelProgression?.(prog, l.progression);
   return 'ok';
 }
 const urlSure = (u) => { try { const x = new URL(u, document.baseURI); return x.protocol === 'https:' || x.hostname === 'localhost' ? x.href : null; } catch { return null; } };

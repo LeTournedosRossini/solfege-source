@@ -1,6 +1,6 @@
-// Les 3 outils (métronome, accordeur, piano virtuel), repris de l'application actuelle sans changement de fonctionnement :
-// ils n'utilisent pas de partition ; leur son est produit directement par l'API audio du navigateur (aucun délai de chargement).
-import { autoCorrelate, freqToNote } from './micro.js';
+// Les 3 outils : métronome et piano virtuel, repris de l'application actuelle sans changement de fonctionnement, et accordeur (accordeur.js).
+// Ils n'utilisent pas de partition ; leur son est produit directement par l'API audio du navigateur (aucun délai de chargement).
+import { renderAccordeur } from './accordeur.js';
 import { FR_NOTE } from './jeux-donnees.js';
 
 const crumb = (href, label) => `<a class="crumb" href="${href}">← ${label}</a>`;
@@ -83,52 +83,6 @@ function renderMetronome($view) {
   return () => { window.removeEventListener('solfege-pause', onPause); clearTimeout(timerId); if (audioCtx) audioCtx.close(); };
 }
 
-/* ---------- Accordeur ---------- */
-function renderTuner($view) {
-  $view.innerHTML = `
-    ${crumb('#/outils', 'Outils')}
-    <div class="section-head"><h2>Accordeur</h2></div>
-    <div class="tool-shell">
-      <p>Autorisez le micro puis jouez ou chantez une note tenue : le nom le plus proche et l'écart en centièmes de ton s'affichent en direct.</p>
-      <div class="tuner-note" id="t-note" role="status" aria-live="polite">—</div>
-      <div class="tuner-cents" id="t-cents">en attente du micro…</div>
-      <div class="tuner-bar-wrap"><div class="tuner-bar-mid"></div><div class="tuner-needle" id="t-needle"></div></div>
-      <div class="tool-row"><button class="btn btn-accent" id="mic-btn">🎤 Activer le micro</button></div>
-    </div>`;
-  const noteEl = document.getElementById('t-note'), centsEl = document.getElementById('t-cents'), needle = document.getElementById('t-needle'), micBtn = document.getElementById('mic-btn');
-  let audioCtx = null, analyser = null, stream = null, rafId = null;
-  function loop() {
-    const buf = new Float32Array(analyser.fftSize);
-    analyser.getFloatTimeDomainData(buf);
-    const freq = autoCorrelate(buf, audioCtx.sampleRate);
-    if (freq > 0 && freq < 2000) {
-      const { name, octave, cents } = freqToNote(freq);
-      noteEl.textContent = name + octave;
-      centsEl.textContent = (cents > 0 ? '+' : '') + cents + ' cents · ' + freq.toFixed(1) + ' Hz';
-      const pct = Math.max(-50, Math.min(50, cents));
-      needle.style.left = (50 + pct) + '%';
-      needle.style.background = Math.abs(cents) <= 5 ? 'var(--sage)' : (Math.abs(cents) <= 15 ? 'var(--accent-deep)' : 'var(--brick)');
-    }
-    rafId = requestAnimationFrame(loop);
-  }
-  micBtn.addEventListener('click', async () => {
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      analyser = audioCtx.createAnalyser(); analyser.fftSize = 2048;
-      audioCtx.createMediaStreamSource(stream).connect(analyser);
-      micBtn.style.display = 'none';
-      centsEl.textContent = 'écoute en cours…';
-      loop();
-    } catch (e) { centsEl.textContent = 'Micro inaccessible — vérifiez les autorisations de votre navigateur.'; }
-  });
-  const release = () => { if (rafId) cancelAnimationFrame(rafId); rafId = null; if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; if (audioCtx) audioCtx.close(); audioCtx = null; analyser = null; };
-  // onglet masqué : le micro est coupé (vie privée, batterie) ; on le réactive d'un appui
-  const onPause = () => { if (!stream) return; release(); micBtn.style.display = ''; micBtn.textContent = '🎤 Réactiver le micro'; centsEl.textContent = 'micro coupé (page masquée)'; noteEl.textContent = '—'; };
-  window.addEventListener('solfege-pause', onPause);
-  return () => { window.removeEventListener('solfege-pause', onPause); release(); };
-}
-
 /* ---------- Piano virtuel ---------- */
 function renderPiano($view) {
   $view.innerHTML = `
@@ -202,7 +156,7 @@ function renderPiano($view) {
 
 export function renderOutil($view, id) {
   if (id === 'metronome') return renderMetronome($view);
-  if (id === 'accordeur') return renderTuner($view);
+  if (id === 'accordeur') return renderAccordeur($view);
   if (id === 'piano') return renderPiano($view);
   $view.innerHTML = '<p>Outil introuvable.</p>'; return null;
 }
