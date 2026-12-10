@@ -38,6 +38,11 @@ export function noteDepuisFrequence(frequence, reference = LA_REFERENCE_DEFAUT) 
 export const INSTRUMENTS = {
   guitare: { id: "guitare", nom: "Guitare", cordes: [40, 45, 50, 55, 59, 64] },   // Mi2 La2 Ré3 Sol3 Si3 Mi4 (cordes 6 à 1)
   guitareD: { id: "guitareD", nom: "Guitare Ré grave", cordes: [38, 45, 50, 55, 59, 64] },   // Ré2 La2 Ré3 Sol3 Si3 Mi4 (drop D)
+  // Autres accordages de guitare (ajout de Solfège). « bemols » : les cordes sont nommées Mi♭, La♭… comme le font les guitaristes.
+  guitareBas: { id: "guitareBas", nom: "Guitare un demi-ton plus bas", cordes: [39, 44, 49, 54, 58, 63], bemols: true },   // Mi♭2 La♭2 Ré♭3 Sol♭3 Si♭3 Mi♭4
+  dadgad: { id: "dadgad", nom: "Guitare DADGAD", cordes: [38, 45, 50, 55, 57, 62] },          // Ré2 La2 Ré3 Sol3 La3 Ré4
+  solOuvert: { id: "solOuvert", nom: "Guitare en Sol ouvert", cordes: [38, 43, 50, 55, 59, 62] },   // Ré2 Sol2 Ré3 Sol3 Si3 Ré4
+  reOuvert: { id: "reOuvert", nom: "Guitare en Ré ouvert", cordes: [38, 45, 50, 54, 57, 62] },      // Ré2 La2 Ré3 Fa♯3 La3 Ré4
   basse: { id: "basse", nom: "Basse", cordes: [28, 33, 38, 43] },                // Mi1 La1 Ré2 Sol2 (cordes 4 à 1)
   basse5: { id: "basse5", nom: "Basse 5 cordes", cordes: [23, 28, 33, 38, 43] },        // Si0 Mi1 La1 Ré2 Sol2 (cordes 5 à 1)
   ukulele: { id: "ukulele", nom: "Ukulélé", cordes: [67, 60, 64, 69] },          // Sol4 Do4 Mi4 La4 (cordes 4 à 1, re-entrant)
@@ -47,7 +52,16 @@ export const INSTRUMENTS = {
   violoncelle: { id: "violoncelle", nom: "Violoncelle", cordes: [36, 43, 50, 57] },   // Do2 Sol2 Ré3 La3
   contrebasse: { id: "contrebasse", nom: "Contrebasse", cordes: [28, 33, 38, 43] },   // Mi1 La1 Ré2 Sol2
 };
-export const MODES_ACCORDEUR = ["chromatique", "guitare", "guitareD", "basse", "basse5", "ukulele", "violon", "alto", "violoncelle", "contrebasse"];
+// Familles proposées à l'écran : un bouton par famille, puis un menu quand elle a plusieurs choix (le premier est présélectionné).
+export const FAMILLES = [
+  { id: "chromatique", nom: "Chromatique", choix: [["chromatique", "Chromatique"]] },
+  { id: "guitare", nom: "Guitare", menu: "Accordage", choix: [["guitare", "Standard"], ["guitareD", "Ré grave"], ["guitareBas", "Un demi-ton plus bas"], ["dadgad", "DADGAD"], ["solOuvert", "Sol ouvert"], ["reOuvert", "Ré ouvert"]] },
+  { id: "basse", nom: "Basse", menu: "Accordage", choix: [["basse", "4 cordes"], ["basse5", "5 cordes"]] },
+  { id: "cordes", nom: "Cordes frottées", menu: "Instrument", choix: [["violon", "Violon"], ["alto", "Alto"], ["violoncelle", "Violoncelle"], ["contrebasse", "Contrebasse"]] },
+  { id: "ukulele", nom: "Ukulélé", choix: [["ukulele", "Ukulélé"]] },
+];
+export const MODES_ACCORDEUR = FAMILLES.flatMap((f) => f.choix.map(([id]) => id));
+export function familleDe(modeId) { return FAMILLES.find((f) => f.choix.some(([id]) => id === modeId)) || FAMILLES[0]; }
 export const MODE_DEFAUT = "chromatique";
 // Son de référence : fondamentale + 2e et 3e harmoniques (un petit haut-parleur de téléphone ne reproduit pas un Mi1 à 41 Hz ni un Si0 à 31 Hz :
 // les harmoniques font entendre la hauteur). Renvoie [{ frequence, gain }] ; les partiels hors de 20-8000 Hz sont écartés.
@@ -58,9 +72,11 @@ export function partielsReference(frequence) {
 export function modeValide(id) { return MODES_ACCORDEUR.includes(id) ? id : MODE_DEFAUT; }
 
 export function frequenceDepuisMidi(midi, reference = LA_REFERENCE_DEFAUT) { return reference * Math.pow(2, (midi - 69) / 12); }
-export function nomDepuisMidi(midi) {
+const BEMOLS = { 1: ["Ré♭", "D♭"], 3: ["Mi♭", "E♭"], 6: ["Sol♭", "G♭"], 8: ["La♭", "A♭"], 10: ["Si♭", "B♭"] };
+export function nomDepuisMidi(midi, bemols = false) {
   const classe = ((midi % 12) + 12) % 12;
-  return { nom: NOMS_FR[classe], lettre: NOMS_LETTRES[classe], octave: Math.floor(midi / 12) - 1 };
+  const [nom, lettre] = (bemols && BEMOLS[classe]) || [NOMS_FR[classe], NOMS_LETTRES[classe]];
+  return { nom, lettre, octave: Math.floor(midi / 12) - 1 };
 }
 // Écart signé en cents de `frequence` par rapport à `cible` (> 0 : trop haut). Pas borné à ±50 (une corde très désaccordée peut être à −300 ¢).
 export function ecartEnCents(frequence, cible) { return 1200 * Math.log2(frequence / cible); }
@@ -69,7 +85,7 @@ export function ecartEnCents(frequence, cible) { return 1200 * Math.log2(frequen
 export function cordesDe(modeId, reference = LA_REFERENCE_DEFAUT) {
   const instr = INSTRUMENTS[modeId];
   if (!instr) return [];
-  return instr.cordes.map((midi, i) => ({ index: i, numero: instr.cordes.length - i, midi, ...nomDepuisMidi(midi), cible: frequenceDepuisMidi(midi, reference) }));
+  return instr.cordes.map((midi, i) => ({ index: i, numero: instr.cordes.length - i, midi, ...nomDepuisMidi(midi, instr.bemols), cible: frequenceDepuisMidi(midi, reference) }));
 }
 
 // Corde visée pour une fréquence jouée : la corde verrouillée (index) si `verrou` n'est pas null, sinon la corde la plus proche (en cents).

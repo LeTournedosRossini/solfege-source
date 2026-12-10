@@ -30,12 +30,15 @@ async function ouvrir(son, { largeur = 390, theme = 'light', micro = true } = {}
 }
 const txt = (p, id) => p.locator('#' + id).textContent();
 const ecouter = async (p) => { await p.click('#mic-btn'); await p.waitForFunction(() => document.getElementById('t-note').textContent !== '—', null, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(900); };
-const mode = (p, m) => p.click(`#acc-modes [data-mode="${m}"]`);
+const FAMILLE = { chromatique: 'chromatique', guitare: 'guitare', guitareD: 'guitare', guitareBas: 'guitare', dadgad: 'guitare', solOuvert: 'guitare', reOuvert: 'guitare', basse: 'basse', basse5: 'basse', violon: 'cordes', alto: 'cordes', violoncelle: 'cordes', contrebasse: 'cordes', ukulele: 'ukulele' };
+const mode = async (p, m) => { await p.click(`#acc-modes [data-famille="${FAMILLE[m]}"]`); if (await p.locator('#acc-menu').isVisible()) await p.selectOption('#acc-choix', m); };
+const cordes = async (p) => (await p.locator('.acc-corde b').allTextContents()).join(' ');
+const famille = (p) => p.locator('#acc-modes .chip.active').textContent();
 const photo = async (p, nom) => { if (captures) await p.screenshot({ path: path.join(captures, nom), fullPage: true }); };
 
 // --- Si0 (basse 5 cordes)
 let { b, p } = await ouvrir(wav('si0.wav', 30.87, [0.4, 1, 0.6, 0.3]));
-check('page : dix modes, chromatique par défaut, pas de cordes', await p.locator('#acc-modes .chip').count() === 10 && await p.locator('#acc-modes .chip.active').textContent() === 'Chromatique' && await p.locator('#acc-cordes').isHidden());
+check('page : cinq familles, chromatique par défaut, ni menu ni cordes', await p.locator('#acc-modes .chip').count() === 5 && await famille(p) === 'Chromatique' && await p.locator('#acc-menu').isHidden() && await p.locator('#acc-cordes').isHidden());
 await mode(p, 'basse5'); check('basse 5 cordes : cinq cordes', await p.locator('.acc-corde').count() === 5);
 await ecouter(p);
 check('Si0 reconnu, juste', await txt(p, 't-note') === 'Si0' && (await txt(p, 'acc-verdict')).includes('Juste'), `${await txt(p, 't-note')} · ${await txt(p, 't-cents')} · ${await txt(p, 'acc-verdict')}`);
@@ -80,7 +83,18 @@ await p.click('#acc-son'); await p.waitForTimeout(300);
 check('son arrêté : l’écoute reprend', (await txt(p, 'acc-son')).includes('Son de référence') && await txt(p, 't-note') !== '—');
 await mode(p, 'ukulele'); check('ukulélé : Sol Do Mi La', (await p.locator('.acc-corde b').allTextContents()).join() === 'Sol,Do,Mi,La');
 await p.click('#acc-la-plus'); await p.click('#acc-la-plus'); await p.reload(); await p.waitForSelector('#acc-la');
-check('instrument et La retenus après rechargement', await p.locator('#acc-modes .chip.active').textContent() === 'Ukulélé' && await txt(p, 'acc-la') === '442 Hz');
+check('instrument et La retenus après rechargement', await famille(p) === 'Ukulélé' && await p.locator('#acc-menu').isHidden() && await txt(p, 'acc-la') === '442 Hz');
+await p.click('#acc-modes [data-famille="guitare"]');
+check('retour à « Guitare » : le dernier accordage choisi (Ré grave) est retrouvé', await p.inputValue('#acc-choix') === 'guitareD');
+await p.click('#acc-modes [data-famille="basse"]');
+check('« Basse » : le dernier choix (5 cordes jamais prise ici) → 4 cordes', await p.inputValue('#acc-choix') === 'basse' && await p.locator('.acc-corde').count() === 4);
+await p.click('#acc-modes [data-famille="cordes"]');
+check('« Cordes frottées » : violon présélectionné, menu « Instrument »', await p.inputValue('#acc-choix') === 'violon' && await txt(p, 'acc-menu-nom') === 'Instrument');
+for (const [id, attendu] of [['guitare', 'Mi La Ré Sol Si Mi'], ['guitareBas', 'Mi♭ La♭ Ré♭ Sol♭ Si♭ Mi♭'], ['dadgad', 'Ré La Ré Sol La Ré'], ['solOuvert', 'Ré Sol Ré Sol Si Ré'], ['reOuvert', 'Ré La Ré Fa♯ La Ré']]) { await mode(p, id); check(`menu Guitare, ${id} : ${attendu}`, await cordes(p) === attendu, await cordes(p)); }
+await p.click('#acc-modes [data-famille="ukulele"]');
+await p.evaluate(() => { localStorage.removeItem('solfege_accordeur_choix'); localStorage.setItem('solfege_accordeur_mode', 'alto'); }); await p.reload(); await p.waitForSelector('#acc-la');
+check('réglage de la version précédente (alto) repris', await famille(p) === 'Cordes frottées' && await p.inputValue('#acc-choix') === 'alto');
+await p.click('#acc-modes [data-famille="ukulele"]');
 await p.click('#acc-son');
 check('son de référence sans corde choisie : explication', (await txt(p, 'acc-son-etat')).includes('Touche d’abord une corde'));
 await b.close();
@@ -98,7 +112,7 @@ for (const [id, nom, f, attendu] of [['violoncelle', 'do2.wav', 65.41, 'Do2'], [
 await p.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error('non'), { name: 'NotAllowedError' })); });
 await p.click('#mic-btn'); await p.waitForTimeout(300);
 check('micro refusé : explication et « Réessayer »', (await txt(p, 'acc-etat')).includes('refusé') && await txt(p, 'mic-btn') === 'Réessayer');
-await mode(p, 'guitare'); await p.locator('.acc-corde').nth(2).click(); await photo(p, 'guitare-contraste.png');
+await mode(p, 'guitareBas'); await p.locator('.acc-corde').nth(2).click(); await photo(p, 'guitare-contraste.png');
 await b.close();
 
 check('aucune erreur JavaScript', erreurs.length === 0, erreurs.slice(0, 3).join(' | '));

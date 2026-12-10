@@ -2,11 +2,11 @@
 // Reprise de l'accordeur du portail de l'école ; la détection est dans hauteur.js. Rien n'est enregistré ni envoyé.
 import {
   detecterHauteur, noteDepuisFrequence, messageErreurMicro, cordesDe, viserCorde, partielsReference, modeValide, limiterReference,
-  INSTRUMENTS, MODES_ACCORDEUR, LA_REFERENCE_DEFAUT, LA_REFERENCE_MIN, LA_REFERENCE_MAX, TAILLE_ANALYSE, CONFIANCE_MIN,
+  FAMILLES, familleDe, LA_REFERENCE_DEFAUT, LA_REFERENCE_MIN, LA_REFERENCE_MAX, TAILLE_ANALYSE, CONFIANCE_MIN,
 } from './hauteur.js';
 import { EcranAllume } from './ecran-allume.js';
 
-const CLE_LA = 'solfege_accordeur_la', CLE_MODE = 'solfege_accordeur_mode';
+const CLE_LA = 'solfege_accordeur_la', CLE_MODE = 'solfege_accordeur_mode', CLE_CHOIX = 'solfege_accordeur_choix';
 const INTERVALLE_MS = 60;     // une quinzaine d'analyses par seconde
 const MAINTIEN_MS = 1200;     // après la fin du son, la dernière note reste affichée ce temps-là
 const HISTORIQUE = 5;         // médiane des derniers relevés : évite le scintillement et les valeurs isolées aberrantes
@@ -17,12 +17,12 @@ const ecrire = (cle, v) => { try { localStorage.setItem(cle, String(v)); } catch
 const fmt = (x) => x.toFixed(1).replace('.', ',');
 
 export function renderAccordeur($view) {
-  const nomMode = (id) => (INSTRUMENTS[id] ? INSTRUMENTS[id].nom : 'Chromatique');
   $view.innerHTML = `
     <a class="crumb" href="#/outils">← Outils</a>
     <div class="section-head"><h2>Accordeur</h2></div>
     <div class="tool-shell accordeur">
-      <div class="acc-modes" id="acc-modes" role="group" aria-label="Instrument ou mode">${MODES_ACCORDEUR.map((id) => `<button type="button" class="chip" data-mode="${id}" aria-pressed="false">${nomMode(id)}</button>`).join('')}</div>
+      <div class="acc-modes" id="acc-modes" role="group" aria-label="Instrument ou mode">${FAMILLES.map((f) => `<button type="button" class="chip" data-famille="${f.id}" aria-pressed="false">${f.nom}</button>`).join('')}</div>
+      <div class="acc-menu" id="acc-menu" hidden><label for="acc-choix" id="acc-menu-nom">Accordage</label><select id="acc-choix"></select></div>
       <div class="acc-cordes" id="acc-cordes" role="group" aria-label="Cordes : toucher une corde pour la verrouiller" hidden></div>
       <p class="acc-aide" id="acc-aide" hidden></p>
       <div class="tuner-note" id="t-note">—</div>
@@ -51,6 +51,8 @@ export function renderAccordeur($view) {
 
   let reference = lire(CLE_LA) !== null ? limiterReference(lire(CLE_LA)) : LA_REFERENCE_DEFAUT;
   let mode = modeValide(lire(CLE_MODE));
+  let choix = {};             // dernier choix fait dans chaque famille : un altiste retrouve « Alto »
+  try { choix = JSON.parse(lire(CLE_CHOIX)) || {}; } catch (e) { /* ignoré */ }
   let verrou = null;          // index de la corde verrouillée, ou null = reconnaissance automatique
   let derniereCorde = null;   // dernière corde reconnue (pour le son de référence)
   let releve = null;          // dernière fréquence affichée
@@ -216,7 +218,18 @@ export function renderAccordeur($view) {
     majAide();
   }
   function majModes() {
-    $('acc-modes').querySelectorAll('.chip').forEach((b) => { const on = b.dataset.mode === mode; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
+    const famille = familleDe(mode);
+    $('acc-modes').querySelectorAll('.chip').forEach((b) => { const on = b.dataset.famille === famille.id; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
+    $('acc-menu').hidden = famille.choix.length < 2;
+    $('acc-menu-nom').textContent = famille.menu || '';
+    $('acc-choix').innerHTML = famille.choix.map(([id, nom]) => `<option value="${id}"${id === mode ? ' selected' : ''}>${nom}</option>`).join('');
+  }
+  function changerMode(id) {
+    arreterSon();
+    mode = modeValide(id); verrou = null; derniereCorde = null; sonEtat.hidden = true;
+    choix[familleDe(mode).id] = mode;
+    ecrire(CLE_MODE, mode); ecrire(CLE_CHOIX, JSON.stringify(choix));
+    majModes(); dessinerCordes(); dernierAnnonce = ''; afficher();
   }
   function majLa() {
     $('acc-la').textContent = `${reference} Hz`;
@@ -228,11 +241,13 @@ export function renderAccordeur($view) {
     if (son) lancerSon(); else afficher();
   }
   $('acc-modes').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-mode]'); if (!b) return;
-    arreterSon();
-    mode = modeValide(b.dataset.mode); verrou = null; derniereCorde = null; ecrire(CLE_MODE, mode); sonEtat.hidden = true;
-    majModes(); dessinerCordes(); dernierAnnonce = ''; afficher();
+    const b = e.target.closest('[data-famille]'); if (!b) return;
+    const famille = FAMILLES.find((f) => f.id === b.dataset.famille);
+    if (famille === familleDe(mode)) return;
+    const garde = choix[famille.id];
+    changerMode(famille.choix.some(([id]) => id === garde) ? garde : famille.choix[0][0]);
   });
+  $('acc-choix').addEventListener('change', (e) => changerMode(e.target.value));
   blocCordes.addEventListener('click', (e) => {
     const b = e.target.closest('.acc-corde'); if (!b) return;
     const i = Number(b.dataset.corde);
@@ -255,6 +270,7 @@ export function renderAccordeur($view) {
     micBtn.hidden = false; micBtn.disabled = false; micBtn.textContent = '🎤 Réactiver le micro';
   };
   window.addEventListener('solfege-pause', onPause);
+  choix[familleDe(mode).id] = mode;
   majModes(); majLa(); dessinerCordes(); effacer();
   return () => { window.removeEventListener('solfege-pause', onPause); arreterSon(); couper(); };
 }

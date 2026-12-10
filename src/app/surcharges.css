@@ -87,6 +87,10 @@ dialog.verrou::backdrop{ background:var(--bg); }
 dialog.verrou summary{ cursor:pointer; padding:8px 0; }
 /* Accordeur : instruments, cordes, jauge */
 .accordeur .acc-modes{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+.accordeur .acc-menu{ display:flex; align-items:center; justify-content:center; gap:10px; margin-top:14px; font-weight:600; font-size:.9rem; }
+.accordeur .acc-menu[hidden]{ display:none; }
+.accordeur .acc-menu select{ font:inherit; min-height:44px; padding:6px 12px; border-radius:10px; border:1px solid var(--rule-strong); background:var(--bg-2); color:var(--fg); }
+:root[data-theme="contrast"] .accordeur .acc-menu select{ border-width:2px; border-color:var(--fg); }
 .accordeur .acc-cordes{ display:grid; grid-template-columns:repeat(var(--n, 4), minmax(0, 1fr)); gap:6px; margin-top:16px; }
 .accordeur .acc-cordes[hidden]{ display:none; }
 @media (max-width:430px){ .accordeur .acc-cordes[data-n="6"]{ grid-template-columns:repeat(3, minmax(0, 1fr)); } }
