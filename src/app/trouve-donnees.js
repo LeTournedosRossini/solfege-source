@@ -42,9 +42,21 @@ export const clefDe = (instrument, midiSonnant) => INSTRUMENTS_JEU[instrument].c
 /** Tire la question suivante parmi les hauteurs visibles. Consigne « nom » : toute octave sera acceptée ; « portee » : la hauteur exacte.
  *  La même note ne revient pas deux fois de suite. */
 export function tirer(visibles, { consigne, alterations }, precedente = null, rnd = Math.random) {
-  const possibles = [...new Set(visibles.filter((m) => alterations || !estNoire(m)).map((m) => (consigne === 'nom' ? m % 12 : m)))];
+  const possibles = [...new Set(visibles.filter((m) => alterations || !estNoire(m)).map((m) => (consigne === 'portee' ? m : m % 12)))];
   const libres = possibles.length > 1 ? possibles.filter((m) => !precedente || m !== precedente.valeur) : possibles;
   const valeur = libres[Math.floor(rnd() * libres.length)];
   return { valeur, bemol: estNoire(valeur) && rnd() < 0.5 };
 }
-export const accepte = (question, midi, consigne) => (consigne === 'nom' ? midi % 12 === question.valeur % 12 : midi === question.valeur);
+export const accepte = (question, midi, consigne) => (consigne !== 'portee' ? midi % 12 === question.valeur % 12 : midi === question.valeur);
+/** « Nommer la note » : la touche ou la case allumée, parmi les places visibles ; jamais deux fois de suite la même. */
+export function tirerPlace(visibles, alterations, precedente = null, rnd = Math.random) {
+  const indices = visibles.map((m, i) => i).filter((i) => alterations || !estNoire(visibles[i]));
+  const libres = indices.filter((i) => !precedente || visibles[i] % 12 !== precedente.valeur % 12);
+  const liste = libres.length ? libres : indices, place = liste[Math.floor(rnd() * liste.length)];
+  return { place, valeur: visibles[place], bemol: estNoire(visibles[place]) && rnd() < 0.5 };
+}
+/** Hauteur MIDI la plus proche d'une fréquence entendue, et son écart en centièmes de demi-ton. */
+export function entendu(frequence) {
+  const m = 69 + 12 * Math.log2(frequence / 440), midi = Math.round(m);
+  return { midi, cents: Math.round((m - midi) * 100) };
+}

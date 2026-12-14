@@ -153,3 +153,21 @@ dialog.verrou summary{ cursor:pointer; padding:8px 0; }
 :root[data-theme="contrast"] .trouve .tr-case{ border-color:var(--fg); }
 :root[data-theme="contrast"] .trouve .tr-clavier .pkey.juste{ background:var(--sage); }
 :root[data-theme="contrast"] .trouve .tr-clavier .pkey.faux{ background:var(--brick); }
+/* note à nommer, réponses et micro */
+.trouve .tr-clavier .pkey.cible{ background:var(--accent-deep); }
+.trouve .tr-clavier .pkey.cible::before{ content:"?"; position:absolute; left:0; right:0; bottom:10px; color:#fff; font:700 1.1rem sans-serif; }
+.trouve .tr-clavier .pkey.black.cible::before{ bottom:6px; }
+.trouve .tr-clavier .pkey.cible .lbl{ display:none; }
+.trouve .tr-case.cible::after{ display:block; content:"?"; background:var(--accent-deep); color:#fff; font:700 15px/24px sans-serif; }
+.trouve .tr-case.cible span{ visibility:hidden; }
+:root[data-theme="contrast"] .trouve .tr-case.cible::after, :root[data-theme="contrast"] .trouve .tr-clavier .pkey.cible::before{ color:#000; }
+:root[data-theme="contrast"] .trouve .tr-clavier .pkey.cible{ background:var(--accent); }
+.trouve .tr-reponses{ grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; margin-top:12px; }
+.trouve .tr-reponses[hidden]{ display:none; }
+.trouve .tr-reponses .ans-btn{ padding:11px 2px; }
+.trouve .tr-montrer{ display:block; margin:10px auto 0; }
+.trouve .tr-montrer[hidden]{ display:none; }
+.trouve .tr-micro{ display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:8px; }
+.trouve .tr-micro[hidden]{ display:none; }
+.trouve .tr-micro p{ width:100%; }
+.trouve .au-micro .tr-touche{ cursor:default; }
