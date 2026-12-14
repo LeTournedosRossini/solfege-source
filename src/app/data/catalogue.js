@@ -164,6 +164,11 @@ export const CATALOGUE = {
    "summary": "Même principe, pour les sons graves : main gauche, violoncelle, basson..."
   },
   {
+   "id": "trouve-note",
+   "title": "Trouve la note",
+   "summary": "Une note est demandée : touche-la sur un clavier ou sur un manche de guitare ou de basse."
+  },
+  {
    "id": "rythme",
    "title": "Rythme à l'oreille",
    "summary": "Écoute un motif rythmique, puis retape-le de mémoire."

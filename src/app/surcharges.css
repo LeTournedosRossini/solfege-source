@@ -117,3 +117,39 @@ dialog.verrou summary{ cursor:pointer; padding:8px 0; }
 .accordeur .acc-la output{ font-weight:700; font-variant-numeric:tabular-nums; }
 /* un bouton masqué le reste, malgré le « display » de .btn */
 .btn[hidden]{ display:none; }
+
+/* Jeu « Trouve la note » : clavier et manche */
+.trouve .tr-rangee{ display:flex; flex-wrap:wrap; gap:8px; margin:0 0 10px; }
+.trouve .section-head{ margin-bottom:8px; }
+.trouve .tr-reglages{ margin-bottom:10px; border:1px solid var(--rule-strong); border-radius:12px; background:var(--bg-2); }
+.trouve .tr-reglages summary{ cursor:pointer; min-height:44px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:6px 14px; font-weight:600; font-size:.9rem; }
+.trouve .tr-reglages .tr-rangee{ padding:0 10px; }
+.trouve .game-hud{ margin-bottom:8px; }
+.trouve .tr-question{ padding:10px 12px; margin-bottom:12px; }
+.trouve .tr-nom{ font-family:'Fraunces',serif; font-weight:700; font-size:2.6rem; line-height:1.2; margin:0; }
+.trouve .tr-nom:empty{ display:none; }
+.trouve .tr-question .abc-notation[hidden]{ display:none; }
+.trouve .tr-question svg{ max-width:260px; margin:0 auto; }
+.trouve .petit{ margin:6px 0 0; text-align:center; }
+.trouve .tr-zone{ display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; margin-bottom:10px; font-weight:600; font-size:.9rem; }
+.trouve .tr-clavier{ position:relative; display:flex; height:180px; user-select:none; -webkit-user-select:none; }
+.trouve .tr-clavier .pkey{ padding:0; margin:0; min-width:0; font:inherit; touch-action:manipulation; }
+.trouve .tr-clavier .pkey.white{ flex:1 1 0; width:auto; height:100%; }
+.trouve .tr-clavier .pkey.black{ position:absolute; top:0; height:62%; transform:translateX(-50%); }
+.trouve .tr-clavier .pkey.juste{ background:var(--sage); }
+.trouve .tr-clavier .pkey.faux{ background:var(--brick); }
+.trouve .tr-clavier .pkey.juste .lbl, .trouve .tr-clavier .pkey.faux .lbl{ color:var(--bg); }
+.trouve .tr-manche{ display:grid; row-gap:0; user-select:none; -webkit-user-select:none; }
+.trouve .tr-case{ position:relative; height:44px; padding:0; margin:0; background:var(--bg-2); border:0; border-right:3px solid var(--rule-strong); color:var(--fg-soft); font:600 .8rem/1 inherit; cursor:pointer; touch-action:manipulation; }
+.trouve .tr-case::before{ content:""; position:absolute; left:0; right:0; top:50%; height:var(--e); background:var(--fg-soft); }
+.trouve .tr-case.vide{ border-right:6px solid var(--fg); background:var(--bg-3); }
+.trouve .tr-case span{ position:relative; background:var(--bg-3); padding:1px 5px; }
+.trouve .tr-case::after{ content:""; position:absolute; left:50%; top:50%; width:24px; height:24px; margin:-12px 0 0 -12px; border-radius:50%; display:none; }
+.trouve .tr-case.juste::after{ display:block; background:var(--sage); content:"✓"; color:var(--bg); font:700 15px/24px sans-serif; }
+.trouve .tr-case.faux::after{ display:block; background:var(--brick); content:"✗"; color:var(--bg); font:700 15px/24px sans-serif; }
+.trouve .tr-corde-nom, .trouve .tr-num{ display:flex; align-items:center; justify-content:center; font-size:.8rem; color:var(--fg-soft); font-weight:600; }
+.trouve .tr-num{ padding-top:4px; }
+.trouve .tr-legende{ margin-top:4px; }
+:root[data-theme="contrast"] .trouve .tr-case{ border-color:var(--fg); }
+:root[data-theme="contrast"] .trouve .tr-clavier .pkey.juste{ background:var(--sage); }
+:root[data-theme="contrast"] .trouve .tr-clavier .pkey.faux{ background:var(--brick); }

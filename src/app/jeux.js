@@ -596,6 +596,12 @@ export function renderJeu($view, id, reviser = false, query = '') {
   if (id === 'rythme-vue') return rhythmSightGame($view);
   if (id === 'tonalites') return keyGame($view, reviser);
   if (poolGames[id]) return poolGame($view, id, reviser);
+  if (id === 'trouve-note') {   // clavier et manche : module chargé à la demande
+    let fin = null, parti = false;
+    $view.innerHTML = '<p style="padding:24px 0">Chargement…</p>';
+    import('./trouve.js').then((m) => { if (!parti) fin = m.renderTrouve($view); }).catch(() => { $view.innerHTML = '<p>Le jeu n’a pas pu être chargé. Vérifiez la connexion puis réessayez.</p>'; });
+    return () => { parti = true; if (fin) fin(); };
+  }
   if (id === 'chant-note') {   // jeu au micro : module chargé à la demande
     let fin = null, parti = false;
     $view.innerHTML = '<p style="padding:24px 0">Chargement…</p>';
